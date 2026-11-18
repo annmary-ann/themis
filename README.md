@@ -1,1 +1,22 @@
-# themis-law
+# Themis
+
+**A legal research agent over Indian Supreme Court judgments that never fabricates a citation.**
+
+Themis answers legal research questions from the text of Supreme Court judgments. Every claim in an answer cites a specific paragraph, and a verification step removes any claim its cited paragraph doesn't support. When nothing supported is left, Themis says so instead of guessing.
+
+> 🚧 **In active development.** v1.0 is planned for 18 December 2026. Progress is tracked on the [project board](https://github.com/users/annmary-ann/projects/6).
+
+## Planned architecture
+
+- **Data:** Supreme Court judgments (AWS Open Data, CC-BY-4.0), split into numbered, citable paragraphs
+- **Retrieval:** hybrid full-text and vector search in Postgres with pgvector, plus a reranker
+- **Agent:** LangGraph pipeline that drafts answers with inline citations and verifies every one
+- **API:** FastAPI with streaming answers
+- **Quality:** evaluation sets for retrieval and answers, gated in CI
+- **Observability:** OpenTelemetry tracing for every request, retrieval call and model call
+
+## License
+
+Code: [Apache-2.0](LICENSE). Data: CC-BY-4.0, from the Indian Supreme Court judgments dataset on AWS Open Data.
+
+Themis is a research tool, not legal advice.
