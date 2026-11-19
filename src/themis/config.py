@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     log_level: LogLevel = "INFO"
 
     database_url: PostgresDsn = Field(
-        default=PostgresDsn("postgresql://themis:themis@localhost:5432/themis"),
+        default=PostgresDsn("postgresql://themis:themis@localhost:5433/themis"),
         description="Postgres connection string (pgvector must be installed).",
     )
     data_dir: Path = Field(

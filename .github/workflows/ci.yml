@@ -49,6 +49,49 @@ jobs:
         if: always()
         run: uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
 
+  integration:
+    name: Integration (Postgres + migrations)
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: themis
+          POSTGRES_PASSWORD: themis
+          POSTGRES_DB: themis
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U themis -d themis"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      THEMIS_DATABASE_URL: postgresql://themis:themis@localhost:5432/themis
+      THEMIS_RUN_INTEGRATION: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Migrate up, down and up again
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+      - run: uv run python -m pytest tests/integration --no-cov
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
