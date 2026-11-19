@@ -1,5 +1,9 @@
 # Themis
 
+[![CI](https://github.com/annmary-ann/themis/actions/workflows/ci.yml/badge.svg)](https://github.com/annmary-ann/themis/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
 **A legal research agent over Indian Supreme Court judgments that never fabricates a citation.**
 
 Themis answers legal research questions from the text of Supreme Court judgments. Every claim in an answer cites a specific paragraph, and a verification step removes any claim its cited paragraph doesn't support. When nothing supported is left, Themis says so instead of guessing.
