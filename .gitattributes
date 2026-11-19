@@ -1,0 +1,5 @@
+# Normalise line endings so Windows and CI see identical files.
+* text=auto eol=lf
+*.png binary
+*.pdf binary
+*.parquet binary
