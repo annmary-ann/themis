@@ -229,3 +229,4 @@ reports/
 .cache/
 *.parquet
 *.pdf
+!tests/fixtures/*.parquet
