@@ -50,6 +50,13 @@ class Settings(BaseSettings):
         description="Last judgment year to ingest (inclusive). See docs/data.md.",
     )
 
+    download_concurrency: int = Field(
+        default=3,
+        ge=1,
+        le=8,
+        description="How many yearly archives to download at once.",
+    )
+
     @model_validator(mode="after")
     def _check_year_range(self) -> Self:
         if self.corpus_year_start > self.corpus_year_end:

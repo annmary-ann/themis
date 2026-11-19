@@ -230,3 +230,4 @@ reports/
 *.parquet
 *.pdf
 !tests/fixtures/*.parquet
+!tests/fixtures/*.pdf

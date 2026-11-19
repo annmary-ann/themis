@@ -48,6 +48,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help='Years to ingest, e.g. "2022" or "2015-2024" (default: the configured corpus)',
     )
+    text = stages.add_parser("text", help="Download PDF archives and extract judgment text")
+    text.add_argument(
+        "--years",
+        type=parse_years,
+        default=None,
+        help="Years to process (default: the configured corpus); run metadata first",
+    )
     return parser
 
 
@@ -66,11 +73,31 @@ def _ingest_metadata(years: list[int] | None) -> int:
     return 0
 
 
+def _ingest_text(years: list[int] | None) -> int:
+    from themis.db import make_engine
+    from themis.ingest.source import DatasetSource
+    from themis.ingest.text import ingest_text
+
+    settings = get_settings()
+    with DatasetSource.from_settings(settings) as source:
+        report = ingest_text(
+            make_engine(settings),
+            source,
+            years or list(settings.corpus_years),
+            settings.data_dir / "archives",
+            settings.download_concurrency,
+        )
+    print(report.to_markdown())
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "ingest" and args.stage == "metadata":
         return _ingest_metadata(args.years)
+    if args.command == "ingest" and args.stage == "text":
+        return _ingest_text(args.years)
     if args.command is None:
         parser.print_help(sys.stdout)
     return 0

@@ -94,10 +94,18 @@ The range is a setting (`THEMIS_CORPUS_YEAR_START`, `THEMIS_CORPUS_YEAR_END`), s
 | Extracted text | ~0.4 GB | 7,859 × ~48,000 characters |
 | Paragraphs | ~355,000 | 7,859 × ~45 |
 | Vectors | ~0.5 GB (384-dim) to ~1.1 GB (768-dim), plus the HNSW index | Paragraphs × dimensions × 4 bytes |
-| Text extraction | Minutes | PyMuPDF on ~173,000 pages |
+| Text extraction | ~6–7 minutes | pypdfium2 at ~450 pages/s on ~173,000 pages (see ADR-0006) |
 | Embedding on CPU | Roughly 30–90 minutes | Depends on the model chosen in #11; measured there |
 
-These are estimates from a 12-PDF sample. #8 and #11 record the measured numbers.
+These are estimates from a 12-PDF sample. Measured numbers are recorded below as each stage runs at full size.
+
+### Measured: text extraction (#8)
+
+| Year | Judgments | Clean (`ok`) | Empty | Errors | Pages | Median chars/page | Time (incl. 451 MB download) |
+|---|---|---|---|---|---|---|---|
+| 2022 | 1,017 | **1,017 (100%)** | 0 | 0 | 22,430 | 2,210 | 59 s |
+
+A re-run downloads nothing and skips all 1,017 PDFs as unchanged (0.8 s). The full 2015–2024 run will be added here once it has run on a machine with enough free memory.
 
 ## Reproducibility
 
