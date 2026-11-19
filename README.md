@@ -20,3 +20,18 @@ Themis answers legal research questions from the text of Supreme Court judgments
 Code: [Apache-2.0](LICENSE). Data: CC-BY-4.0, from the Indian Supreme Court judgments dataset on AWS Open Data.
 
 Themis is a research tool, not legal advice.
+
+## Development
+
+Requires [uv](https://docs.astral.sh/uv/); it installs Python 3.12 for you.
+
+```bash
+uv sync                 # create the environment and install dependencies
+uv run poe lint         # ruff lint and format check
+uv run poe test         # pytest with coverage
+uv run poe typecheck    # mypy --strict
+uv run poe hooks        # install the pre-commit hooks
+cp .env.example .env    # optional: local settings
+```
+
+`uv run poe check` runs everything CI runs.
