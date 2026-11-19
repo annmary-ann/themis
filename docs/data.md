@@ -32,14 +32,15 @@ A metadata row's `path` (for example `2020_4_552_564`) names its PDF: `2020_4_55
 | `petitioner`, `respondent` | | Party search |
 | `judge` | N.V. RAMANA | Bench filter |
 | `citation` | [2020] 4 S.C.R. 552 | Report citation (present for 100% of rows) |
-| `case_id` | 2020 INSC 395 | Neutral citation, present for 99.2% of judgments from 2015 on; the preferred stable ID, with `path` as the fallback |
+| `case_id` | 2020 INSC 395 | Neutral citation, present for 99.2% of judgments from 2015 on. **Not unique**: connected matters decided together share one (e.g. `2015 INSC 1041` covers three rows). Stored and indexed, but `path` is the key |
 | `cnr` | ESCR010002942020 | Court's case number record |
 | `decision_date` | 13-05-2020 (DD-MM-YYYY) | Date filters |
 | `disposal_nature` | Dismissed, Appeal(s) allowed | Shown with results |
 | `available_languages` | ENG,HIN,PUN | Confirms an English version exists |
 | `path` | 2020_4_552_564 | Locates the PDF |
 | `author_judge` | — | **Empty in every row; not used** |
-| `raw_html`, `scraped_at`, `nc_display`, `court`, `description` | | Stored raw; not used in v1 |
+| `description` | Issue for Consideration ... Headnotes ... | Official headnote, stored as `headnote`. **Only present from 2024** (162 of 782 that year), so it can help search but nothing may depend on it |
+| `raw_html`, `scraped_at`, `nc_display`, `court` | | `scraped_at` is kept as provenance; the rest is stored raw (except `raw_html`) and not used in v1 |
 
 ## What the profile shows
 
@@ -112,5 +113,6 @@ That's enough to tell whether a later run saw different data, and to explain any
 
 - `author_judge` is always empty, so authorship can't come from metadata.
 - `decision_date` is a `DD-MM-YYYY` string; ingestion parses it into a real date.
-- Three judgments in 2015–2024 appear twice with the same `path` (`2016_9_771_799`, `2017_5_160_276`, `2019_10_133_142`); ingestion deduplicates on `path` and reports it.
+- **Some judgments are listed in two yearly files**: the year they were decided and the year their law report appeared. In 2015–2024 there are three (`2016_9_771_799`, `2017_5_160_276`, `2019_10_133_142`); for example *Salam Samarjeet Singh* was decided in October 2015, reported in [2016] 9 SCR, and appears in both the 2015 and 2016 files. Both copies carry the same `year` field (the report year) and differ only in `scraped_at`. Ingestion keys on `path` and takes `year` from the row, not the file, so the second copy is recognised as unchanged. The full 2015–2024 load therefore reads 7,861 rows and stores **7,858 judgments**.
+- `year` is the law-report year, which can be a year after the decision. Date filters use `decision_date`, not `year`.
 - About 1,220 rows across all years have an empty `available_languages`, but the English archive still contains a PDF for nearly every judgment (43,588 of 43,594), so Themis trusts the archive, not this field.

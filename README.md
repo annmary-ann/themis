@@ -56,3 +56,12 @@ uv run poe down               # stop the stack (data is kept)
 ```
 
 The Docker-based tasks also work on Windows machines where Smart App Control blocks native Python extensions.
+
+### Building the corpus
+
+```bash
+uv run poe cli ingest metadata --years 2022   # one year, for development (~4 s)
+uv run poe cli ingest metadata                # the configured corpus, 2015-2024 (~15 s)
+```
+
+Each stage is idempotent: a re-run writes only rows whose content changed, and every run records which source files (and ETags) it read. See [`docs/data.md`](docs/data.md) for the corpus and its quirks.
