@@ -107,6 +107,14 @@ These are estimates from a 12-PDF sample. Measured numbers are recorded below as
 
 A re-run downloads nothing and skips all 1,017 PDFs as unchanged (0.8 s). The full 2015–2024 run will be added here once it has run on a machine with enough free memory.
 
+### Measured: paragraph splitting (#9)
+
+| Year | Judgments | Paragraphs | Own numbering | No warnings | Time |
+|---|---|---|---|---|---|
+| 2022 | 1,017 | 39,139 (33,471 numbered, 550 unnumbered, 5,118 headnote parts) | 1,010 | **932 (91.6%)** | 24 s |
+
+Numbered paragraphs average about 1,170 characters. How the splitter works, and its known limitations, are in [ADR-0007](adr/0007-paragraph-splitting.md).
+
 ## Reproducibility
 
 The dataset is updated every two months, so ingestion (#7, #8) records for each run:

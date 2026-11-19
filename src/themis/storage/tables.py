@@ -19,6 +19,7 @@ from sqlalchemy import (
     SmallInteger,
     Table,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -108,4 +109,52 @@ judgment_texts = Table(
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     CheckConstraint("status IN ('ok', 'empty', 'error')", name="ck_judgment_texts_status"),
     Index("ix_judgment_texts_status", "status"),
+)
+
+judgment_splits = Table(
+    "judgment_splits",
+    metadata,
+    Column(
+        "judgment_id",
+        BigInteger,
+        ForeignKey("judgments.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    # SHA-256 of the judgment_texts.text this split was made from.
+    Column("text_sha256", Text, nullable=False),
+    Column("splitter_version", Text, nullable=False),
+    Column("method", Text, nullable=False),
+    Column("paragraph_count", Integer, nullable=False),
+    Column("numbered_count", Integer, nullable=False),
+    Column("max_number", Integer, nullable=False),
+    Column("warnings", JSONB, nullable=False, server_default="[]"),
+    Column("run_id", BigInteger, ForeignKey("ingest_runs.id"), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    CheckConstraint("method IN ('numbered', 'fallback')", name="ck_judgment_splits_method"),
+)
+
+paragraphs = Table(
+    "paragraphs",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column(
+        "judgment_id",
+        BigInteger,
+        ForeignKey("judgments.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("ordinal", Integer, nullable=False),
+    Column("kind", Text, nullable=False),
+    # The judgment's own paragraph number, and how to cite it ("12", "2.1", "2b").
+    Column("number", Integer),
+    Column("label", Text),
+    Column("text", Text, nullable=False),
+    Column("page_start", Integer, nullable=False),
+    Column("page_end", Integer, nullable=False),
+    Column("char_start", Integer, nullable=False),
+    Column("char_end", Integer, nullable=False),
+    Column("content_hash", Text, nullable=False),
+    UniqueConstraint("judgment_id", "ordinal", name="uq_paragraphs_judgment_ordinal"),
+    CheckConstraint("kind IN ('preamble', 'numbered', 'unnumbered')", name="ck_paragraphs_kind"),
+    Index("ix_paragraphs_judgment_label", "judgment_id", "label"),
 )
