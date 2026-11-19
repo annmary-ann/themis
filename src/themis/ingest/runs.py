@@ -1,0 +1,40 @@
+"""Bookkeeping for pipeline runs: what ran, on which source files, and how it went."""
+
+from typing import Any, Literal
+
+from sqlalchemy import Connection, Engine, func, insert, update
+
+from themis.ingest.source import SourceFile
+from themis.storage.tables import ingest_runs, ingest_source_files
+
+
+def start_run(engine: Engine, stage: str, params: dict[str, Any]) -> int:
+    with engine.begin() as conn:
+        run_id = conn.execute(
+            insert(ingest_runs).values(stage=stage, params=params).returning(ingest_runs.c.id)
+        ).scalar_one()
+    return int(run_id)
+
+
+def finish_run(
+    engine: Engine,
+    run_id: int,
+    status: Literal["succeeded", "failed"],
+    stats: list[dict[str, Any]],
+    error: str | None = None,
+) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            update(ingest_runs)
+            .where(ingest_runs.c.id == run_id)
+            .values(status=status, stats={"years": stats}, error=error, finished_at=func.now())
+        )
+
+
+def record_source_file(conn: Connection, run_id: int, file: SourceFile) -> None:
+    """Record exactly which object version was read (the dataset updates every two months)."""
+    conn.execute(
+        insert(ingest_source_files).values(
+            run_id=run_id, key=file.key, etag=file.etag, size_bytes=file.size_bytes
+        )
+    )

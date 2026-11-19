@@ -6,7 +6,8 @@ Themis's code is licensed under [Apache-2.0](LICENSE). The data it works with is
 
 Themis ingests the **Indian Supreme Court Judgments** dataset from the Registry of Open Data on AWS:
 
-- **Publisher:** [Dattam Labs](https://dattam.in)
+- **Publisher:** [Dattam Labs](https://dattam.in) (project page: https://dattam.in/projects/supreme-court-judgments)
+- **Collection code:** https://github.com/vanga/indian-supreme-court-judgments
 - **Licence:** [Creative Commons Attribution 4.0 International (CC-BY-4.0)](https://creativecommons.org/licenses/by/4.0/)
 - **Source:** https://registry.opendata.aws/indian-supreme-court-judgments
 - **Original source of the judgments:** the Supreme Court of India, through the eCourts services
