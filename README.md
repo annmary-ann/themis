@@ -39,3 +39,16 @@ cp .env.example .env    # optional: local settings
 ```
 
 `uv run poe check` runs everything CI runs.
+
+### Local stack
+
+Requires Docker. Postgres (with pgvector) listens on host port **5433**, so it can run beside another Postgres on 5432. Jaeger's UI is at http://localhost:16686.
+
+```bash
+uv run poe up                 # start Postgres + Jaeger, then apply migrations
+uv run poe test-integration   # database tests, run inside a Linux container
+uv run poe typecheck-docker   # mypy inside Linux
+uv run poe down               # stop the stack (data is kept)
+```
+
+The Docker-based tasks also work on Windows machines where Smart App Control blocks native Python extensions.

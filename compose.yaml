@@ -1,0 +1,52 @@
+# Local development stack.
+#   uv run poe up        start Postgres + Jaeger and apply migrations
+#   uv run poe down      stop everything (data is kept in the pgdata volume)
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: themis
+      POSTGRES_PASSWORD: themis
+      POSTGRES_DB: themis
+    ports:
+      - "${THEMIS_DB_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U themis -d themis"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686" # UI
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+
+  migrate:
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      THEMIS_DATABASE_URL: postgresql://themis:themis@db:5432/themis
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build: .
+    environment:
+      THEMIS_DATABASE_URL: postgresql://themis:themis@db:5432/themis
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    profiles: ["app"] # becomes the API server in #20
+
+volumes:
+  pgdata:
