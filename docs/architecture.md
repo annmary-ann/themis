@@ -1,0 +1,207 @@
+# Themis architecture
+
+*Status: v1 design, November 2026. Decisions are recorded as ADRs in [`docs/adr/`](adr/). Issue numbers link to the [project board](https://github.com/users/annmary-ann/projects/6).*
+
+## 1. Problem
+
+Legal research runs on citations. A claim about the law is only as good as the judgment paragraph behind it, and the reader needs to find that paragraph to check it.
+
+General-purpose LLM assistants are fluent but unreliable here. They cite cases that don't exist, attach real case names to holdings those cases never made, and state uncertain points with full confidence. For a law student preparing a moot or a junior advocate drafting a submission, one fabricated citation can do real damage, and checking every answer by hand defeats the point of using a tool.
+
+**Themis answers legal research questions from the text of Indian Supreme Court judgments, and never shows a citation it cannot back up.** Every claim cites a specific numbered paragraph. A verification step removes any claim its paragraph doesn't support, and when nothing supported is left, Themis says so instead of guessing.
+
+## 2. Users and audiences
+
+Themis serves three audiences. They ask similar questions but need different answers.
+
+| Audience | Typical question | What a good answer looks like |
+|---|---|---|
+| **General public** | "Can the police arrest someone without a warrant?" | Plain language, legal terms explained, no Latin, short. Still cited, so they can show a lawyer. |
+| **Law student** | "What did the court hold in Puttaswamy about privacy?" | The holding and its reasoning, the doctrine it builds on, how later cases used it, key paragraphs cited. |
+| **Junior advocate** | "Authorities on anticipatory bail conditions under Section 438 CrPC?" | Concise and dense: the holdings, ratio vs obiter where it matters, the statutory provisions, paragraph pinpoints ready to quote. |
+
+The audience is a **request parameter**, not an account setting; v1 has no user accounts. The audience changes **how** an answer is written. It never changes what the answer is allowed to claim: every audience gets the same retrieval and the same citation verification ([ADR-005](adr/0005-audience-tailored-answers.md)).
+
+## 3. Scope
+
+**In v1:**
+- Supreme Court of India judgments, English only, from the public AWS Open Data dataset (CC-BY-4.0). The year range is chosen in #6.
+- Question answering with paragraph-level citations, plus search and judgment lookup.
+- Answer generation by either a hosted model or a local model, chosen by one setting ([ADR-003](adr/0003-llm-provider-interface.md)).
+- Three audience styles: general, student, practitioner (#37).
+
+**Not in v1 (non-goals):**
+- Legal advice. Themis is a research tool and says so in every answer.
+- High Courts, tribunals, statutes as a separate corpus, or languages other than English.
+- User accounts, saved history, or uploading private documents.
+- Predicting case outcomes.
+
+## 4. System overview
+
+```mermaid
+flowchart LR
+    subgraph Offline ["Offline pipeline (themis ingest)"]
+        S3[("AWS Open Data<br/>judgments: PDFs + Parquet metadata")]
+        META["Metadata loader<br/>#7"]
+        PDF["PDF download +<br/>text extraction #8"]
+        SPLIT["Clean + split into<br/>numbered paragraphs #9"]
+        REFS["Statute + case<br/>reference extraction #10"]
+        EMB["Paragraph embeddings<br/>(local model) #11"]
+        S3 --> META --> PDF --> SPLIT
+        SPLIT --> REFS
+        SPLIT --> EMB
+    end
+
+    subgraph Store ["Postgres 16 + pgvector"]
+        DB[("judgments · paragraphs<br/>references · embeddings<br/>full-text index · HNSW index")]
+    end
+
+    META --> DB
+    SPLIT --> DB
+    REFS --> DB
+    EMB --> DB
+
+    subgraph Online ["Online service"]
+        API["FastAPI<br/>/ask (streaming) · /search · /judgments #20"]
+        AGENT["LangGraph agent #18"]
+        RET["Hybrid retriever<br/>full-text + vector + rerank #13-15"]
+        VER["Citation verifier #19"]
+        LLM{{"LLM provider switch #17<br/>hosted API | local (Ollama)"}}
+        API --> AGENT
+        AGENT --> RET --> DB
+        AGENT --> LLM
+        AGENT --> VER
+        VER --> LLM
+    end
+
+    USER(["User<br/>audience: general | student | practitioner"]) --> API
+
+    OTEL["OpenTelemetry → Jaeger #26"]
+    API -.-> OTEL
+    AGENT -.-> OTEL
+```
+
+### 4.1 Offline pipeline
+
+Runs as `themis ingest` (#12). Every stage is idempotent and can run on its own, so a failed run resumes instead of starting over.
+
+1. **Metadata (#7):** reads the dataset's Parquet metadata for the chosen years and upserts one row per judgment: title, date, bench, citation, parties, source URL.
+2. **Text (#8):** downloads PDFs with retries and a local cache, extracts text with PyMuPDF, and records failures (for example scanned PDFs with no text layer) instead of silently dropping them.
+3. **Paragraphs (#9):** removes headers, footers and page numbers, then splits on the judgment's **own paragraph numbers**. Paragraphs are the unit of the whole system: they are what retrieval returns, what answers cite, and what the verifier checks. Each gets a stable anchor such as `[K.S. Puttaswamy v. Union of India, para 169]`.
+4. **References (#10):** extracts statute sections (`Section 438 CrPC`, `Article 21`) and case citations (SCC, AIR) so search can filter by provision.
+5. **Embeddings (#11):** a local open-source embedding model, so corpus text never leaves the machine during indexing. Paragraphs are keyed by content hash; re-runs embed only what changed.
+
+### 4.2 Storage
+
+One Postgres database holds everything: metadata, paragraph text, references, a full-text index (GIN over `tsvector`) and vectors (pgvector with an HNSW index). See [ADR-001](adr/0001-postgres-pgvector.md). Schema changes are Alembic migrations, one per issue that adds a table.
+
+### 4.3 Retrieval
+
+Hybrid by default ([ADR-002](adr/0002-hybrid-retrieval.md)):
+
+1. **Full-text search (#13)** catches exact legal terms: section numbers, case names, Latin phrases.
+2. **Vector search (#14)** catches paraphrases: "arrest without a warrant" finds paragraphs about "cognizable offences".
+3. **Reciprocal rank fusion (#14)** merges both lists without having to calibrate their scores against each other.
+4. **Cross-encoder reranking (#15)** reorders the top 50 by reading each question and paragraph together.
+
+Filters (year range, bench, statute) apply before ranking. All strategies sit behind one `Retriever` interface so the retrieval eval (#16) can compare them on the same gold queries. The default is chosen from those numbers, not assumed.
+
+### 4.4 The agent
+
+A LangGraph graph (#18) with typed state. One request flows through:
+
+```mermaid
+flowchart TD
+    Q([Question + audience]) --> CLASSIFY[Classify question<br/>and extract filters]
+    CLASSIFY --> REWRITE[Rewrite into<br/>search queries]
+    REWRITE --> RETRIEVE[Hybrid retrieve<br/>+ rerank]
+    RETRIEVE --> GRADE{Enough relevant<br/>paragraphs?}
+    GRADE -- "no, first try" --> REWRITE
+    GRADE -- "no, after retry" --> ABSTAIN
+    GRADE -- yes --> DRAFT[Draft answer in the<br/>audience's style, every<br/>claim cites a paragraph]
+    DRAFT --> VERIFY[Verify every citation]
+    VERIFY -- "all claims supported" --> ANSWER([Answer + citations])
+    VERIFY -- "some unsupported" --> PRUNE[Remove unsupported claims]
+    PRUNE --> CHECK{Anything<br/>supported left?}
+    CHECK -- yes --> ANSWER
+    CHECK -- no --> ABSTAIN([Decline: explain what<br/>was searched and found])
+```
+
+The retry loop is bounded (one rewrite) so latency stays predictable. **Declining to answer is a normal, designed outcome**, not an error: an honest "the corpus doesn't settle this" is better than a confident guess.
+
+### 4.5 Citation verification
+
+The defining feature ([ADR-004](adr/0004-citation-verification-gate.md)). For each sentence in a draft:
+
+1. **Existence:** every cited paragraph ID must be one the retriever actually returned for this request. A citation to anything else (including a real paragraph that wasn't retrieved) is removed. This check is deterministic and catches invented citations outright.
+2. **Support:** the cited paragraph must entail the sentence. A local natural-language-inference model scores each pair; the LLM judge is used only for pairs the NLI model can't call confidently.
+3. **Outcome:** unsupported sentences are removed; if none survive, Themis declines.
+
+Verification results are logged per request, so the eval harness can measure precision of citations before and after verification (#24).
+
+### 4.6 Model providers
+
+Answer drafting and the LLM judge go through one `LLMProvider` interface ([ADR-003](adr/0003-llm-provider-interface.md)) with two implementations:
+
+- **Hosted:** an API model, for the best answer quality.
+- **Local:** an open model served by Ollama, so no question or judgment text leaves the machine.
+
+`THEMIS_LLM_PROVIDER=hosted|local` switches between them. Embeddings, reranking and NLI are always local. The interface records tokens, cost and latency per call, and has a response cache so tests and CI run without API calls or cost. Comparing the two providers on the same eval set is part of v1 (#32).
+
+### 4.7 API
+
+FastAPI (#20):
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /ask` | Question + `audience` → server-sent events: status updates, answer tokens, citations, final verified answer |
+| `GET /search` | Hybrid search over paragraphs with filters |
+| `GET /judgments/{id}` | Judgment metadata |
+| `GET /judgments/{id}/paragraphs/{n}` | One paragraph, for opening a citation |
+| `GET /healthz`, `/readyz` | Liveness and readiness (database reachable, model provider reachable) |
+
+Hardening (#21): API keys, per-key rate limits, request size limits, timeouts and one consistent error format. A minimal demo page (#22) is served by the same app.
+
+### 4.8 Evaluation
+
+Quality is measured, not asserted:
+
+- **Retrieval eval (#16):** 50 queries with hand-picked gold paragraphs. Metrics: recall@5, recall@20, MRR, nDCG@10, latency.
+- **Answer eval (#23, #24):** 100 questions with reference answers and gold paragraphs, including 15 the corpus cannot answer. Metrics: citation precision and recall, groundedness, correct-abstention rate, answer quality, latency and cost per question, reported **per audience** and **per provider**.
+- **CI gate (#25):** a 20-question smoke eval on every PR using cached model responses. A PR that weakens verification fails the build.
+
+### 4.9 Observability
+
+OpenTelemetry (#26) traces every request through each graph node, retrieval call and model call, with attributes for strategy, result counts, tokens, cost and verification outcome. Locally, traces go to Jaeger (http://localhost:16686).
+
+## 5. Quality targets
+
+Tentative until the baselines in #16 and #24 exist; the README will report measured numbers either way.
+
+| Target | v1 goal |
+|---|---|
+| Fabricated citations reaching the user (answer eval) | **0** |
+| Citation precision after verification | ≥ 0.95 |
+| Correct abstention on unanswerable questions | ≥ 0.80 |
+| Retrieval recall@20 (default strategy) | ≥ 0.80 |
+| `/search` latency p95 (local stack) | < 300 ms |
+
+## 6. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Paragraph numbering is inconsistent across decades of judgments | Fallback splitter, hand-checked fixtures (#9), extraction stats in the ingest report (#12) |
+| Scanned PDFs have no text layer | Record and exclude them in v1; report the share (#8). OCR is a later option. |
+| The NLI model misjudges legal entailment | Measure it against the LLM judge on the eval set; tune the confidence band that hands off to the judge (#19, #24) |
+| Local models answer worse than hosted ones | That's a finding, not a failure: report the gap per audience (#32) |
+| Hosted API cost during evals | Response cache; full live runs only on demand (#25) |
+
+## 7. Decision records
+
+| ADR | Decision |
+|---|---|
+| [0001](adr/0001-postgres-pgvector.md) | Postgres + pgvector instead of a separate vector database |
+| [0002](adr/0002-hybrid-retrieval.md) | Hybrid full-text + vector retrieval with rank fusion and a reranker |
+| [0003](adr/0003-llm-provider-interface.md) | One LLM provider interface; hosted and local behind a switch |
+| [0004](adr/0004-citation-verification-gate.md) | Citation verification is a hard gate, and declining is a valid answer |
+| [0005](adr/0005-audience-tailored-answers.md) | Audience changes the style of an answer, never its evidence rules |

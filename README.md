@@ -12,6 +12,10 @@ Themis answers legal research questions from the text of Supreme Court judgments
 
 ## Planned architecture
 
+Full design: [`docs/architecture.md`](docs/architecture.md). Key decisions are recorded as [ADRs](docs/adr/).
+
+- **Audiences:** answers tailored for the general public, law students or junior advocates, with the same citation checks for all three
+- **Models:** a hosted API model or a local model, switched by one setting
 - **Data:** Supreme Court judgments (AWS Open Data, CC-BY-4.0), split into numbered, citable paragraphs
 - **Retrieval:** hybrid full-text and vector search in Postgres with pgvector, plus a reranker
 - **Agent:** LangGraph pipeline that drafts answers with inline citations and verifies every one
