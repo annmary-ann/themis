@@ -1,0 +1,116 @@
+# The corpus
+
+*Decided in #6, 19 November 2026. Numbers below come from `scripts/profile_corpus.py` (run it with `uv run poe profile-corpus`).*
+
+## Source
+
+**Indian Supreme Court Judgments** on the Registry of Open Data on AWS, managed by [Dattam Labs](https://dattam.in), licensed **CC-BY-4.0**.
+
+- Registry: https://registry.opendata.aws/indian-supreme-court-judgments
+- Documentation: https://github.com/vanga/indian-supreme-court-judgments/blob/main/opendata/docs/dataset.md
+- Bucket: `s3://indian-supreme-court-judgments` (region `ap-south-1`), readable without AWS credentials
+- Updated every two months, so Themis records which snapshot it ingested (see "Reproducibility")
+
+Licence and attribution details are in [`DATA_LICENSE.md`](../DATA_LICENSE.md).
+
+### Layout
+
+| Path | Contents |
+|---|---|
+| `metadata/parquet/year=YYYY/metadata.parquet` | One row per judgment (structured metadata) |
+| `data/tar/year=YYYY/english/english.tar` | All English PDFs for the year, in one archive |
+| `data/tar/year=YYYY/english/english.index.json` | File list and count for that archive |
+| `data/pdf/year=YYYY/english/<path>_EN.pdf` | The same PDFs, individually |
+
+A metadata row's `path` (for example `2020_4_552_564`) names its PDF: `2020_4_552_564_EN.pdf`.
+
+### Metadata fields
+
+| Field | Example | Use in Themis |
+|---|---|---|
+| `title` | RAMNATH AGRAWAL & ORS. versus FOOD CORPORATION OF INDIA & ORS. | Case title in citations |
+| `petitioner`, `respondent` | | Party search |
+| `judge` | N.V. RAMANA | Bench filter |
+| `citation` | [2020] 4 S.C.R. 552 | Report citation (present for 100% of rows) |
+| `case_id` | 2020 INSC 395 | Neutral citation, present for 99.2% of judgments from 2015 on; the preferred stable ID, with `path` as the fallback |
+| `cnr` | ESCR010002942020 | Court's case number record |
+| `decision_date` | 13-05-2020 (DD-MM-YYYY) | Date filters |
+| `disposal_nature` | Dismissed, Appeal(s) allowed | Shown with results |
+| `available_languages` | ENG,HIN,PUN | Confirms an English version exists |
+| `path` | 2020_4_552_564 | Locates the PDF |
+| `author_judge` | — | **Empty in every row; not used** |
+| `raw_html`, `scraped_at`, `nc_display`, `court`, `description` | | Stored raw; not used in v1 |
+
+## What the profile shows
+
+**Size of the whole dataset:** 43,594 judgments (1950 to 2026), 43,588 with an English PDF. English archives total about **22.7 GB**.
+
+**English judgments and archive size by year:**
+
+| Year | Judgments | Archive (MB) | | Year | Judgments | Archive (MB) |
+|---|---|---|---|---|---|---|
+| 2010 | 907 | 603 | | 2018 | 795 | 323 |
+| 2011 | 848 | 580 | | 2019 | 1,050 | 392 |
+| 2012 | 623 | 465 | | 2020 | 571 | 253 |
+| 2013 | 854 | 603 | | 2021 | 708 | 373 |
+| 2014 | 795 | 527 | | 2022 | 1,017 | 451 |
+| 2015 | 761 | 508 | | 2023 | 854 | 401 |
+| 2016 | 589 | 387 | | 2024 | 782 | 203 |
+| 2017 | 732 | 502 | | 2025 | 897 | 177 |
+| | | | | 2026 | 261 (partial year) | 52 |
+
+**What a judgment looks like** (12 PDFs sampled across 2022):
+
+- Median **22 pages** and about **48,000 characters** of text.
+- **Every sampled PDF has a text layer**, so no OCR is needed for this period.
+- Judgments number their own paragraphs (`1.`, `2.`, ...). The median judgment has between **38** (counting only numbers that run in strict sequence) and **53** (counting every match) numbered paragraphs, so the estimates below use **about 45**: roughly 1,000 characters (about 250 tokens) each, a good size for retrieval and citation.
+- A simple "number at the start of a line" pattern also picks up page numbers and report page references (one sample "reached" paragraph 421 in a 9-page judgment). The splitter in #9 must check that numbers run in sequence, not just match the pattern.
+
+## Decision: v1 corpus is 2015 to 2024
+
+| Option | Judgments | Download | Est. paragraphs | Notes |
+|---|---|---|---|---|
+| 2020–2024 | 3,932 | 1.7 GB | ~180,000 | Fastest to iterate, but only five years of law |
+| **2015–2024** | **7,859** | **3.8 GB** | **~355,000** | **A full decade; fits comfortably on a laptop** |
+| 2010–2024 | 11,886 | 6.6 GB | ~535,000 | More coverage, roughly 1.6× the cost of every run |
+
+**v1 uses 2015 to 2024 inclusive**, for these reasons:
+
+1. **A complete decade** of the Court's work, including landmark rulings such as *K.S. Puttaswamy v. Union of India* (24 August 2017) on privacy and its 2018 sequel on Aadhaar, *Navtej Singh Johar* (2018) and *Joseph Shine* (2018). All are confirmed present in the metadata. That's enough for meaningful questions from all three audiences.
+2. **Complete years only.** 2025 is still being filled in by bi-monthly updates and 2026 is partial, so including them would make the corpus change under the evals.
+3. **Laptop-sized.** About 3.8 GB to download, roughly 0.4 GB of extracted text, and around 355,000 paragraphs to embed.
+4. **Older landmarks become useful test cases.** Questions that need, say, *Kesavananda Bharati* (1973) or *Maneka Gandhi* (1978) fall outside the corpus. They're good unanswerable questions for the abstention eval (#23), testing that Themis declines instead of answering from the model's memory.
+
+**For development**, the pipeline runs on a single year (**2022**, 1,017 judgments, 451 MB) so iterations take minutes. The full decade is used for the eval runs and the published results.
+
+The range is a setting (`THEMIS_CORPUS_YEAR_START`, `THEMIS_CORPUS_YEAR_END`), so widening it later is a config change and a re-run, not a code change.
+
+### Estimates for 2015–2024
+
+| | Estimate | Basis |
+|---|---|---|
+| Download | 3.8 GB | Sum of the English archives |
+| Extracted text | ~0.4 GB | 7,859 × ~48,000 characters |
+| Paragraphs | ~355,000 | 7,859 × ~45 |
+| Vectors | ~0.5 GB (384-dim) to ~1.1 GB (768-dim), plus the HNSW index | Paragraphs × dimensions × 4 bytes |
+| Text extraction | Minutes | PyMuPDF on ~173,000 pages |
+| Embedding on CPU | Roughly 30–90 minutes | Depends on the model chosen in #11; measured there |
+
+These are estimates from a 12-PDF sample. #8 and #11 record the measured numbers.
+
+## Reproducibility
+
+The dataset is updated every two months, so ingestion (#7, #8) records for each run:
+
+- the S3 `ETag` and size of every archive and metadata file it read
+- the `scraped_at` value of every metadata row
+- the run date and year range
+
+That's enough to tell whether a later run saw different data, and to explain any change in eval results.
+
+## Known data quirks
+
+- `author_judge` is always empty, so authorship can't come from metadata.
+- `decision_date` is a `DD-MM-YYYY` string; ingestion parses it into a real date.
+- Three judgments in 2015–2024 appear twice with the same `path` (`2016_9_771_799`, `2017_5_160_276`, `2019_10_133_142`); ingestion deduplicates on `path` and reports it.
+- About 1,220 rows across all years have an empty `available_languages`, but the English archive still contains a PDF for nearly every judgment (43,588 of 43,594), so Themis trusts the archive, not this field.

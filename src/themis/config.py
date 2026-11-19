@@ -6,9 +6,9 @@ also read, which is convenient for development; real secrets never go in the rep
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, PostgresDsn
+from pydantic import Field, PostgresDsn, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
@@ -39,6 +39,31 @@ class Settings(BaseSettings):
         default="indian-supreme-court-judgments",
         description="AWS Open Data bucket with the judgments (read anonymously).",
     )
+    corpus_year_start: int = Field(
+        default=2015,
+        ge=1950,
+        description="First judgment year to ingest (inclusive). See docs/data.md.",
+    )
+    corpus_year_end: int = Field(
+        default=2024,
+        le=2100,
+        description="Last judgment year to ingest (inclusive). See docs/data.md.",
+    )
+
+    @model_validator(mode="after")
+    def _check_year_range(self) -> Self:
+        if self.corpus_year_start > self.corpus_year_end:
+            msg = (
+                f"corpus_year_start ({self.corpus_year_start}) must not be after "
+                f"corpus_year_end ({self.corpus_year_end})"
+            )
+            raise ValueError(msg)
+        return self
+
+    @property
+    def corpus_years(self) -> range:
+        """The judgment years to ingest, inclusive of both ends."""
+        return range(self.corpus_year_start, self.corpus_year_end + 1)
 
 
 @lru_cache
