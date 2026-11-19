@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import httpx
 import pytest
 
@@ -38,3 +40,59 @@ def test_from_settings_uses_the_public_bucket() -> None:
 
     assert source.base_url == "https://indian-supreme-court-judgments.s3.amazonaws.com"
     source.close()
+
+
+class FakeBucket:
+    """Serves one object over HEAD and GET, and counts downloads."""
+
+    def __init__(self, body: bytes, etag: str, *, truncate: bool = False) -> None:
+        self.body, self.etag, self.truncate, self.gets = body, etag, truncate, 0
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        headers = {"ETag": f'"{self.etag}"', "Content-Length": str(len(self.body))}
+        if request.method == "HEAD":
+            return httpx.Response(200, headers=headers)
+        self.gets += 1
+        body = self.body[: len(self.body) // 2] if self.truncate else self.body
+        return httpx.Response(200, content=body, headers={"ETag": f'"{self.etag}"'})
+
+
+def test_archive_is_downloaded_once_then_served_from_cache(tmp_path: Path) -> None:
+    bucket = FakeBucket(b"archive-bytes" * 1000, "v1")
+    dest = tmp_path / "year=2022" / "english.tar"
+
+    with _source(httpx.MockTransport(bucket)) as source:
+        first = source.download_archive("data/tar/year=2022/english/english.tar", dest)
+        second = source.download_archive("data/tar/year=2022/english/english.tar", dest)
+
+    assert (first.downloaded, second.downloaded) == (True, False)
+    assert bucket.gets == 1
+    assert dest.read_bytes() == bucket.body
+    assert second.etag == "v1"
+    assert second.size_bytes == len(bucket.body)
+
+
+def test_changed_etag_triggers_a_fresh_download(tmp_path: Path) -> None:
+    dest = tmp_path / "english.tar"
+    with _source(httpx.MockTransport(FakeBucket(b"old", "v1"))) as source:
+        source.download_archive("k", dest)
+    bucket = FakeBucket(b"new!", "v2")
+
+    with _source(httpx.MockTransport(bucket)) as source:
+        result = source.download_archive("k", dest)
+
+    assert result.downloaded
+    assert dest.read_bytes() == b"new!"
+
+
+def test_incomplete_download_leaves_no_file(tmp_path: Path) -> None:
+    dest = tmp_path / "english.tar"
+
+    with (
+        _source(httpx.MockTransport(FakeBucket(b"0123456789", "v1", truncate=True))) as source,
+        pytest.raises(OSError, match="incomplete download"),
+    ):
+        source.download_archive("k", dest)
+
+    assert not dest.exists()
+    assert not dest.with_name("english.tar.part").exists()

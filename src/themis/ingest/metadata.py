@@ -287,7 +287,7 @@ def ingest_metadata(engine: Engine, source: DatasetSource, years: Sequence[int])
             file = source.fetch(DatasetSource.metadata_key(year))
             records = deduplicate(parse_rows(read_parquet_rows(file.content), year, stats), stats)
             with engine.begin() as conn:
-                record_source_file(conn, run_id, file)
+                record_source_file(conn, run_id, file.key, file.etag, file.size_bytes)
                 upsert_judgments(conn, records, run_id, stats)
             stats.seconds = time.perf_counter() - started
             report.years.append(stats)

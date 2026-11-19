@@ -18,7 +18,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # ---- runtime: slim image, non-root user ----
 FROM python:3.12-slim-bookworm AS runtime
-RUN useradd --create-home --uid 1000 themis
+RUN useradd --create-home --uid 1000 themis \
+    && mkdir -p /app/data \
+    && chown themis:themis /app/data
 WORKDIR /app
 COPY --from=build --chown=themis:themis /app /app
 COPY --chown=themis:themis alembic.ini ./

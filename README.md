@@ -60,8 +60,13 @@ The Docker-based tasks also work on Windows machines where Smart App Control blo
 ### Building the corpus
 
 ```bash
-uv run poe cli ingest metadata --years 2022   # one year, for development (~4 s)
-uv run poe cli ingest metadata                # the configured corpus, 2015-2024 (~15 s)
+uv run poe cli ingest metadata --years 2022   # 1. metadata for one year, for development (~4 s)
+uv run poe cli ingest text --years 2022       # 2. download that year's PDFs and extract text (~1 min)
+
+uv run poe cli ingest metadata                # the full corpus, 2015-2024
+uv run poe cli ingest text                    # downloads ~3.8 GB once, cached in a Docker volume
 ```
 
-Each stage is idempotent: a re-run writes only rows whose content changed, and every run records which source files (and ETags) it read. See [`docs/data.md`](docs/data.md) for the corpus and its quirks.
+Each stage is idempotent: a re-run writes only what changed (text extraction skips any PDF whose hash and extractor version are unchanged), and every run records which source files and ETags it read. See [`docs/data.md`](docs/data.md) for the corpus and its quirks.
+
+`uv run poe test-integration` uses a separate `themis_test` database, so it never touches the data you've loaded.

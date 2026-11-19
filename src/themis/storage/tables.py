@@ -14,6 +14,7 @@ from sqlalchemy import (
     ForeignKey,
     Identity,
     Index,
+    Integer,
     MetaData,
     SmallInteger,
     Table,
@@ -81,4 +82,30 @@ judgments = Table(
     Index("ix_judgments_year", "year"),
     Index("ix_judgments_decision_date", "decision_date"),
     Index("ix_judgments_neutral_citation", "neutral_citation"),
+)
+
+judgment_texts = Table(
+    "judgment_texts",
+    metadata,
+    Column(
+        "judgment_id",
+        BigInteger,
+        ForeignKey("judgments.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("status", Text, nullable=False),
+    Column("page_count", Integer, nullable=False, server_default="0"),
+    Column("char_count", Integer, nullable=False, server_default="0"),
+    # Pages joined with a form feed (\f), as extracted. Cleaning happens in #9.
+    Column("text", Text),
+    Column("pdf_sha256", Text, nullable=False),
+    Column("pdf_bytes", BigInteger, nullable=False),
+    Column("extractor", Text, nullable=False),
+    Column("error", Text),
+    Column("first_run_id", BigInteger, ForeignKey("ingest_runs.id"), nullable=False),
+    Column("last_changed_run_id", BigInteger, ForeignKey("ingest_runs.id"), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    CheckConstraint("status IN ('ok', 'empty', 'error')", name="ck_judgment_texts_status"),
+    Index("ix_judgment_texts_status", "status"),
 )

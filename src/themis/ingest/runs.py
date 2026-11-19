@@ -4,7 +4,6 @@ from typing import Any, Literal
 
 from sqlalchemy import Connection, Engine, func, insert, update
 
-from themis.ingest.source import SourceFile
 from themis.storage.tables import ingest_runs, ingest_source_files
 
 
@@ -31,10 +30,10 @@ def finish_run(
         )
 
 
-def record_source_file(conn: Connection, run_id: int, file: SourceFile) -> None:
+def record_source_file(
+    conn: Connection, run_id: int, key: str, etag: str | None, size_bytes: int
+) -> None:
     """Record exactly which object version was read (the dataset updates every two months)."""
     conn.execute(
-        insert(ingest_source_files).values(
-            run_id=run_id, key=file.key, etag=file.etag, size_bytes=file.size_bytes
-        )
+        insert(ingest_source_files).values(run_id=run_id, key=key, etag=etag, size_bytes=size_bytes)
     )
