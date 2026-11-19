@@ -55,6 +55,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Years to process (default: the configured corpus); run metadata first",
     )
+    paras = stages.add_parser("paragraphs", help="Split extracted text into citable paragraphs")
+    paras.add_argument(
+        "--years",
+        type=parse_years,
+        default=None,
+        help="Years to process (default: the configured corpus); run text first",
+    )
     return parser
 
 
@@ -91,6 +98,16 @@ def _ingest_text(years: list[int] | None) -> int:
     return 0
 
 
+def _ingest_paragraphs(years: list[int] | None) -> int:
+    from themis.db import make_engine
+    from themis.ingest.split import ingest_paragraphs
+
+    settings = get_settings()
+    report = ingest_paragraphs(make_engine(settings), years or list(settings.corpus_years))
+    print(report.to_markdown())
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -98,6 +115,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _ingest_metadata(args.years)
     if args.command == "ingest" and args.stage == "text":
         return _ingest_text(args.years)
+    if args.command == "ingest" and args.stage == "paragraphs":
+        return _ingest_paragraphs(args.years)
     if args.command is None:
         parser.print_help(sys.stdout)
     return 0

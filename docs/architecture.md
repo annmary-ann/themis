@@ -206,3 +206,4 @@ Tentative until the baselines in #16 and #24 exist; the README will report measu
 | [0004](adr/0004-citation-verification-gate.md) | Citation verification is a hard gate, and declining is a valid answer |
 | [0005](adr/0005-audience-tailored-answers.md) | Audience changes the style of an answer, never its evidence rules |
 | [0006](adr/0006-pdf-text-extraction.md) | Extract text with pypdfium2 (permissive licence), reading yearly archives in memory |
+| [0007](adr/0007-paragraph-splitting.md) | Split on the judgment's own paragraph numbers, telling quoted numbering apart |
