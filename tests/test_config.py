@@ -29,3 +29,24 @@ def test_invalid_log_level_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(ValueError, match="log_level"):
         Settings(_env_file=None)
+
+
+def test_default_corpus_is_2015_to_2024() -> None:
+    settings = Settings(_env_file=None)
+
+    assert list(settings.corpus_years) == list(range(2015, 2025))
+
+
+def test_corpus_range_can_be_narrowed_for_development(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("THEMIS_CORPUS_YEAR_START", "2022")
+    monkeypatch.setenv("THEMIS_CORPUS_YEAR_END", "2022")
+
+    assert list(Settings(_env_file=None).corpus_years) == [2022]
+
+
+def test_corpus_start_after_end_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("THEMIS_CORPUS_YEAR_START", "2024")
+    monkeypatch.setenv("THEMIS_CORPUS_YEAR_END", "2015")
+
+    with pytest.raises(ValueError, match="must not be after"):
+        Settings(_env_file=None)
