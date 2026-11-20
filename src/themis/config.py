@@ -57,6 +57,22 @@ class Settings(BaseSettings):
         description="How many yearly archives to download at once.",
     )
 
+    embedding_model: str = Field(
+        default="BAAI/bge-small-en-v1.5",
+        description="Local embedding model (see themis.embedding.local.MODELS and ADR-0008).",
+    )
+    embedding_batch_size: int = Field(
+        default=16,
+        ge=1,
+        le=256,
+        description="Texts per model call. Small batches waste less time on padding on CPU.",
+    )
+    embedding_threads: int | None = Field(
+        default=None,
+        ge=1,
+        description="CPU threads for the embedding model (default: all cores).",
+    )
+
     @model_validator(mode="after")
     def _check_year_range(self) -> Self:
         if self.corpus_year_start > self.corpus_year_end:

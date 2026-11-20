@@ -8,7 +8,9 @@ authors = [{ name = "Annmary Vinod" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.14",
+    "fastembed>=0.7,<0.8",
     "httpx>=0.28",
+    "pgvector>=0.4,<0.5",
     "psycopg[binary]>=3.2",
     "pyarrow>=18",
     "pydantic>=2.9",
@@ -82,5 +84,5 @@ markers = ["integration: needs the Docker Compose stack (set THEMIS_RUN_INTEGRAT
 skip_covered = true
 
 [[tool.mypy.overrides]]
-module = ["pyarrow", "pyarrow.*", "pypdfium2", "pypdfium2.*"]
+module = ["pyarrow", "pyarrow.*", "pypdfium2", "pypdfium2.*", "pgvector", "pgvector.*"]
 ignore_missing_imports = true

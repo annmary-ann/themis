@@ -19,14 +19,20 @@ def finish_run(
     engine: Engine,
     run_id: int,
     status: Literal["succeeded", "failed"],
-    stats: list[dict[str, Any]],
+    stats: list[dict[str, Any]] | dict[str, Any],
     error: str | None = None,
 ) -> None:
+    """Close a run. A list of stats is per year; a dict is one summary for the whole run."""
     with engine.begin() as conn:
         conn.execute(
             update(ingest_runs)
             .where(ingest_runs.c.id == run_id)
-            .values(status=status, stats={"years": stats}, error=error, finished_at=func.now())
+            .values(
+                status=status,
+                stats={"years": stats} if isinstance(stats, list) else stats,
+                error=error,
+                finished_at=func.now(),
+            )
         )
 
 

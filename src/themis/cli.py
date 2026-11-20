@@ -62,6 +62,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Years to process (default: the configured corpus); run text first",
     )
+    embed = stages.add_parser("embeddings", help="Embed paragraphs with the local model")
+    embed.add_argument(
+        "--years",
+        type=parse_years,
+        default=None,
+        help="Years to process (default: the configured corpus); run paragraphs first",
+    )
     return parser
 
 
@@ -108,6 +115,38 @@ def _ingest_paragraphs(years: list[int] | None) -> int:
     return 0
 
 
+def _print_progress(done: int, total: int, seconds: float) -> None:
+    rate = done / seconds if seconds else 0.0
+    left = (total - done) / rate if rate else 0.0
+    print(
+        f"embedded {done:,}/{total:,} texts, {rate:.1f}/s, ~{left / 60:.0f} min left",
+        file=sys.stderr,
+        flush=True,
+    )
+
+
+def _ingest_embeddings(years: list[int] | None) -> int:
+    from themis.db import make_engine
+    from themis.embedding.local import LocalEmbedder
+    from themis.ingest.embed import embed_paragraphs
+
+    settings = get_settings()
+    embedder = LocalEmbedder(
+        settings.embedding_model,
+        settings.data_dir / "models",
+        batch_size=settings.embedding_batch_size,
+        threads=settings.embedding_threads,
+    )
+    report = embed_paragraphs(
+        make_engine(settings),
+        embedder,
+        years or list(settings.corpus_years),
+        progress=_print_progress,
+    )
+    print(report.to_markdown())
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -117,6 +156,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _ingest_text(args.years)
     if args.command == "ingest" and args.stage == "paragraphs":
         return _ingest_paragraphs(args.years)
+    if args.command == "ingest" and args.stage == "embeddings":
+        return _ingest_embeddings(args.years)
     if args.command is None:
         parser.print_help(sys.stdout)
     return 0

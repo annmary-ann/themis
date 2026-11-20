@@ -4,6 +4,7 @@ Alembic migrations are written by hand and must match these definitions; the
 ``test_schema_matches_migrations`` integration test checks that they do.
 """
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     ARRAY,
     BigInteger,
@@ -20,6 +21,7 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    cast,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -157,4 +159,31 @@ paragraphs = Table(
     UniqueConstraint("judgment_id", "ordinal", name="uq_paragraphs_judgment_ordinal"),
     CheckConstraint("kind IN ('preamble', 'numbered', 'unnumbered')", name="ck_paragraphs_kind"),
     Index("ix_paragraphs_judgment_label", "judgment_id", "label"),
+    Index("ix_paragraphs_content_hash", "content_hash"),
+)
+
+paragraph_embeddings = Table(
+    "paragraph_embeddings",
+    metadata,
+    # Keyed by text, not paragraph id: paragraphs.content_hash joins back to the paragraphs.
+    Column("model", Text, primary_key=True),
+    Column("content_hash", Text, primary_key=True),
+    # Paragraphs longer than the model's input limit get several overlapping windows.
+    Column("window_index", SmallInteger, primary_key=True),
+    Column("char_start", Integer, nullable=False),
+    Column("char_end", Integer, nullable=False),
+    Column("tokens", Integer, nullable=False),
+    # Any dimension; each model's HNSW index casts to its own (migration 0005).
+    Column("embedding", Vector(), nullable=False),
+    Column("run_id", BigInteger, ForeignKey("ingest_runs.id"), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
+# One partial HNSW index per model, cast to its dimension (see themis.embedding.store).
+Index(
+    "ix_paragraph_embeddings_hnsw_bge_small",
+    cast(paragraph_embeddings.c.embedding, Vector(384)).label("embedding_384"),
+    postgresql_using="hnsw",
+    postgresql_ops={"embedding_384": "vector_cosine_ops"},
+    postgresql_where=paragraph_embeddings.c.model == "BAAI/bge-small-en-v1.5",
 )

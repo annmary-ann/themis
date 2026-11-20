@@ -115,6 +115,16 @@ A re-run downloads nothing and skips all 1,017 PDFs as unchanged (0.8 s). The fu
 
 Numbered paragraphs average about 1,170 characters. How the splitter works, and its known limitations, are in [ADR-0007](adr/0007-paragraph-splitting.md).
 
+### Measured: embeddings (#11)
+
+`bge-small-en-v1.5` on CPU (AMD Ryzen 5 7520U, 4 cores / 8 threads, Docker with 8 GB), batch size 16:
+
+| Year | Court paragraphs | Distinct texts | Cut into windows | Vectors | Tokens | Time | Throughput | Table | HNSW index |
+|---|---|---|---|---|---|---|---|---|---|
+| 2022 | 34,021 | 33,612 | 3,017 (9.0%) | 39,903 | 9.85 M | 97 min | **5.8 texts/s** (~1,700 tokens/s) | 162 MB | 78 MB |
+
+A re-run embeds nothing (33,612 already embedded). Sorting each chunk by length before batching raised throughput from 3.5 to 5.8 texts/s (1.7x) against batching in database order. At this rate the full 2015-2024 corpus (~300k distinct texts) takes about 15 hours; the run is resumable, so it can be done in several sittings. Design and alternatives: [ADR-0008](adr/0008-paragraph-embeddings.md).
+
 ## Reproducibility
 
 The dataset is updated every two months, so ingestion (#7, #8) records for each run:
