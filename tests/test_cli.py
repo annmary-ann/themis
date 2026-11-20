@@ -39,3 +39,11 @@ def test_parse_years_rejects_bad_input(spec: str) -> None:
 def test_ingest_requires_a_stage() -> None:
     with pytest.raises(SystemExit):
         main(["ingest"])
+
+
+def test_embeddings_stage_takes_years() -> None:
+    from themis.cli import build_parser
+
+    args = build_parser().parse_args(["ingest", "embeddings", "--years", "2022"])
+
+    assert (args.stage, args.years) == ("embeddings", [2022])
