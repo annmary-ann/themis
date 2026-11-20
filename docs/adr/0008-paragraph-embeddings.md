@@ -39,4 +39,4 @@ Constraints measured on the development machine (4-core laptop CPU, no GPU, ~8 G
 - Adding a model for comparison is a config change plus (for full-corpus use) a migration adding its partial index.
 - Retrieval must collapse window hits to one per paragraph, and one text may map to several paragraphs; `nearest()` and #14 handle both.
 - fastembed's tokenizer is reached through an internal attribute (`model.tokenizer`) to plan windows. The opt-in model test fails if a fastembed upgrade changes that, and the dependency is pinned below 0.8.
-- The full-corpus run is still hours on a laptop; it's resumable and can run unattended.
+- Measured on 2022 (docs/data.md): 5.8 texts/s, up from 3.5 with length-sorted batches; 39,903 vectors take 162 MB plus a 78 MB HNSW index. The full corpus is about 15 hours on a laptop; the run is resumable and can run unattended or in several sittings.

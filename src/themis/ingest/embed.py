@@ -9,7 +9,7 @@ committed in chunks, so an interrupted run resumes where it stopped.
 
 Speed on CPU depends mostly on padding: a batch is padded to its longest input, so
 each chunk's windows are sorted by length before batching. On a 4-core laptop this is
-about 3x faster than batching in database order (see docs/data.md).
+about 1.7x faster than batching in database order (see docs/data.md).
 """
 
 from __future__ import annotations
