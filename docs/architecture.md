@@ -88,7 +88,7 @@ Runs as `themis ingest` (#12). Every stage is idempotent and can run on its own,
 1. **Metadata (#7):** reads the dataset's Parquet metadata for the chosen years and upserts one row per judgment: title, date, bench, citation, parties, source URL.
 2. **Text (#8):** downloads PDFs with retries and a local cache, extracts text with PyMuPDF, and records failures (for example scanned PDFs with no text layer) instead of silently dropping them.
 3. **Paragraphs (#9):** removes headers, footers and page numbers, then splits on the judgment's **own paragraph numbers**. Paragraphs are the unit of the whole system: they are what retrieval returns, what answers cite, and what the verifier checks. Each gets a stable anchor such as `[K.S. Puttaswamy v. Union of India, para 169]`.
-4. **References (#10):** extracts statute sections (`Section 438 CrPC`, `Article 21`) and case citations (SCC, AIR) so search can filter by provision.
+4. **References (#10):** extracts statute provisions (`Section 438 CrPC`, `Article 21`, `Order VII Rule 11 CPC`) and case citations (SCC, AIR, SCR, INSC) so search can filter by provision. Each judgment's own shorthand ("hereinafter 'the Act'") is read first, every reference records how its statute was found, and cited SCR/INSC judgments are linked when they're in the corpus. See [ADR-0009](adr/0009-reference-extraction.md).
 5. **Embeddings (#11):** a local open-source model (bge-small-en-v1.5 on ONNX Runtime), so corpus text never leaves the machine during indexing. Vectors are keyed by paragraph text hash and model, so re-runs and re-splits embed only text that changed; paragraphs longer than the model's 512-token input are cut into overlapping windows that all cite the whole paragraph. See [ADR-0008](adr/0008-paragraph-embeddings.md).
 
 ### 4.2 Storage
@@ -208,3 +208,4 @@ Tentative until the baselines in #16 and #24 exist; the README will report measu
 | [0006](adr/0006-pdf-text-extraction.md) | Extract text with pypdfium2 (permissive licence), reading yearly archives in memory |
 | [0007](adr/0007-paragraph-splitting.md) | Split on the judgment's own paragraph numbers, telling quoted numbering apart |
 | [0008](adr/0008-paragraph-embeddings.md) | Embed paragraphs locally with bge-small, keyed by text, windowed to fit |
+| [0009](adr/0009-reference-extraction.md) | Extract references with rules and judgment context, and label how each statute was found |

@@ -62,6 +62,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Years to process (default: the configured corpus); run text first",
     )
+    refs = stages.add_parser("references", help="Extract statute and case references")
+    refs.add_argument(
+        "--years",
+        type=parse_years,
+        default=None,
+        help="Years to process (default: the configured corpus); run paragraphs first",
+    )
     embed = stages.add_parser("embeddings", help="Embed paragraphs with the local model")
     embed.add_argument(
         "--years",
@@ -115,6 +122,16 @@ def _ingest_paragraphs(years: list[int] | None) -> int:
     return 0
 
 
+def _ingest_references(years: list[int] | None) -> int:
+    from themis.db import make_engine
+    from themis.ingest.references import ingest_references
+
+    settings = get_settings()
+    report = ingest_references(make_engine(settings), years or list(settings.corpus_years))
+    print(report.to_markdown())
+    return 0
+
+
 def _print_progress(done: int, total: int, seconds: float) -> None:
     rate = done / seconds if seconds else 0.0
     left = (total - done) / rate if rate else 0.0
@@ -156,6 +173,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _ingest_text(args.years)
     if args.command == "ingest" and args.stage == "paragraphs":
         return _ingest_paragraphs(args.years)
+    if args.command == "ingest" and args.stage == "references":
+        return _ingest_references(args.years)
     if args.command == "ingest" and args.stage == "embeddings":
         return _ingest_embeddings(args.years)
     if args.command is None:
