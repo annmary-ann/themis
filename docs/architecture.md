@@ -99,7 +99,7 @@ One Postgres database holds everything: metadata, paragraph text, references, a 
 
 Hybrid by default ([ADR-002](adr/0002-hybrid-retrieval.md)):
 
-1. **Full-text search (#13)** catches exact legal terms: section numbers, case names, Latin phrases.
+1. **Full-text search (#13)** catches exact legal terms: section numbers, case names, Latin phrases. Postgres `tsvector` with legal stop words removed, a partial GIN index, quoted phrases, and minimum-should-match (all terms first, relaxing to half) so natural-language questions are neither too strict nor slow. See [ADR-0010](adr/0010-full-text-search.md).
 2. **Vector search (#14)** catches paraphrases: "arrest without a warrant" finds paragraphs about "cognizable offences".
 3. **Reciprocal rank fusion (#14)** merges both lists without having to calibrate their scores against each other.
 4. **Cross-encoder reranking (#15)** reorders the top 50 by reading each question and paragraph together.
@@ -209,3 +209,4 @@ Tentative until the baselines in #16 and #24 exist; the README will report measu
 | [0007](adr/0007-paragraph-splitting.md) | Split on the judgment's own paragraph numbers, telling quoted numbering apart |
 | [0008](adr/0008-paragraph-embeddings.md) | Embed paragraphs locally with bge-small, keyed by text, windowed to fit |
 | [0009](adr/0009-reference-extraction.md) | Extract references with rules and judgment context, and label how each statute was found |
+| [0010](adr/0010-full-text-search.md) | Full-text search in Postgres with legal stop words and minimum-should-match |

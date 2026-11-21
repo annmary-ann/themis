@@ -70,4 +70,14 @@ One command runs every stage in order: metadata → text (downloads ~3.8 GB for 
 
 Every stage is idempotent: a re-run writes only what changed (text extraction skips any PDF whose hash and extractor version are unchanged; embeddings skip texts already embedded), so after a failure you just run it again. Every run records which source files and ETags it read. See [`docs/data.md`](docs/data.md) for the corpus, its quirks and measured timings.
 
+### Searching
+
+```bash
+uv run poe cli search 'bail for an undertrial held for years without trial'
+uv run poe cli search '"anticipatory bail" custodial interrogation' --years 2018-2024
+uv run poe cli search 'quashing FIR settlement' --statute crpc --section 482 --judge "INDIRA BANERJEE"
+```
+
+Full-text search for now (#13): quoted phrases must appear as written, and a paragraph must contain all of a query's other terms, relaxing to at least half when that finds too little. `uv run poe bench-search` measures latency over the loaded corpus (p95 20.6 ms over 2015-2024). Vector, hybrid and reranked search follow in #14-#15.
+
 `uv run poe test-integration` uses a separate `themis_test` database, so it never touches the data you've loaded.

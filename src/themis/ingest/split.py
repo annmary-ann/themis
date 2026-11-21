@@ -17,7 +17,7 @@ from sqlalchemy import Connection, Engine, delete, func, insert, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from themis.ingest.paragraphs import SPLITTER_VERSION, SplitResult, split_judgment
-from themis.ingest.runs import finish_run, log_year, start_run
+from themis.ingest.runs import finish_run, log_year, refresh_statistics, start_run
 from themis.storage.tables import judgment_splits, judgment_texts, judgments, paragraphs
 
 STAGE = "paragraphs"
@@ -197,5 +197,7 @@ def ingest_paragraphs(engine: Engine, years: Sequence[int]) -> SplitReport:
     except Exception as exc:
         finish_run(engine, run_id, "failed", [y.summary() for y in report.years], error=repr(exc))
         raise
+    if any(y.split for y in report.years):
+        refresh_statistics(engine, "paragraphs", "judgment_splits")
     finish_run(engine, run_id, "succeeded", [y.summary() for y in report.years])
     return report

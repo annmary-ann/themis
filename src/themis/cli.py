@@ -69,7 +69,70 @@ def build_parser() -> argparse.ArgumentParser:
     for name in STAGES:
         stage = stages.add_parser(name, help=STAGE_HELP[name])
         stage.add_argument("--years", type=parse_years, default=None, help=YEARS_HELP)
+
+    search = commands.add_parser("search", help="Search paragraphs (full-text for now)")
+    search.add_argument("query", help='Words, and "quoted phrases" that must appear as written')
+    search.add_argument("--years", type=parse_years, help="Only judgments from these years")
+    search.add_argument(
+        "--judge", action="append", default=[], help="A judge on the bench (repeatable)"
+    )
+    search.add_argument("--statute", help='Statute id, e.g. "crpc" or "arms-act-1959"')
+    search.add_argument("--section", help='Provision of that statute, e.g. "438" or "13(1)(d)"')
+    search.add_argument(
+        "--include-inferred",
+        action="store_true",
+        help="Also count references whose statute was inferred (less precise, ADR-0009)",
+    )
+    search.add_argument("--limit", type=int, default=10)
     return parser
+
+
+def _search(args: argparse.Namespace) -> int:
+    import time
+
+    from sqlalchemy import select
+
+    from themis.db import make_engine
+    from themis.ingest.paragraphs import Paragraph, citation_anchor
+    from themis.references.filters import StatuteFilter
+    from themis.retrieval.base import SearchFilters
+    from themis.retrieval.fulltext import FullTextRetriever
+    from themis.storage.tables import judgments, paragraphs
+
+    if args.section and not args.statute:
+        print("--section needs --statute", file=sys.stderr)
+        return 2
+    statute = (
+        StatuteFilter(args.statute, args.section, args.include_inferred) if args.statute else None
+    )
+    filters = SearchFilters(
+        year_from=min(args.years) if args.years else None,
+        year_to=max(args.years) if args.years else None,
+        judges=tuple(args.judge),
+        statute=statute,
+    )
+    with make_engine(get_settings()).connect() as conn:
+        started = time.perf_counter()
+        hits = FullTextRetriever().search(conn, args.query, filters, args.limit)
+        elapsed = (time.perf_counter() - started) * 1000
+        for rank, hit in enumerate(hits, start=1):
+            row = conn.execute(
+                select(
+                    paragraphs, judgments.c.title, judgments.c.neutral_citation, judgments.c.year
+                )
+                .join(judgments, judgments.c.id == paragraphs.c.judgment_id)
+                .where(paragraphs.c.id == hit.paragraph_id)
+            ).one()
+            paragraph = Paragraph(
+                row.ordinal, row.kind, row.number, row.label, row.text,
+                row.page_start, row.page_end, row.char_start, row.char_end,
+            )  # fmt: skip
+            anchor = citation_anchor(row.title, paragraph, row.neutral_citation)
+            snippet = " ".join(row.text.split())[:220]
+            print(f"{rank:>2}. {hit.score:.3f} {anchor}")
+            print(f"    {snippet}")
+    print(f"{len(hits)} hits in {elapsed:.1f} ms", file=sys.stderr)
+    return 0
 
 
 def _ingest(stage_names: list[str], years: list[int] | None) -> int:
@@ -91,6 +154,8 @@ def _ingest(stage_names: list[str], years: list[int] | None) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "search":
+        return _search(args)
     if args.command == "ingest":
         if args.stage:
             return _ingest([args.stage], args.years or args.pipeline_years)

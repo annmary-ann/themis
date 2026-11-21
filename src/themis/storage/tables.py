@@ -10,6 +10,7 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     Column,
+    Computed,
     Date,
     DateTime,
     ForeignKey,
@@ -23,8 +24,11 @@ from sqlalchemy import (
     UniqueConstraint,
     cast,
     func,
+    text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
+
+from themis.retrieval.stopwords import LEGAL_STOP_LEXEMES
 
 metadata = MetaData()
 
@@ -156,10 +160,27 @@ paragraphs = Table(
     Column("char_start", Integer, nullable=False),
     Column("char_end", Integer, nullable=False),
     Column("content_hash", Text, nullable=False),
+    # Full-text vector, maintained by Postgres (migration 0007, ADR-0010).
+    Column(
+        "search_vector",
+        TSVECTOR,
+        Computed(
+            "ts_delete(to_tsvector('english'::regconfig, text), '{"
+            + ",".join(LEGAL_STOP_LEXEMES)
+            + "}'::text[])",
+            persisted=True,
+        ),
+    ),
     UniqueConstraint("judgment_id", "ordinal", name="uq_paragraphs_judgment_ordinal"),
     CheckConstraint("kind IN ('preamble', 'numbered', 'unnumbered')", name="ck_paragraphs_kind"),
     Index("ix_paragraphs_judgment_label", "judgment_id", "label"),
     Index("ix_paragraphs_content_hash", "content_hash"),
+    Index(
+        "ix_paragraphs_search_vector",
+        "search_vector",
+        postgresql_using="gin",
+        postgresql_where=text("kind <> 'preamble'"),
+    ),
 )
 
 paragraph_embeddings = Table(

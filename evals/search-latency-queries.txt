@@ -1,0 +1,53 @@
+# Queries for the search latency benchmark (scripts/bench_search.py).
+# One per line. Optional filters after " ||": years=2015-2020, judge=NAME, statute=crpc, section=438
+# These measure speed only; relevance is measured on the labelled set in #16.
+bail for an undertrial held in jail for years without trial
+anticipatory bail refused because custodial interrogation is needed
+"anticipatory bail" custodial interrogation
+Section 438 CrPC
+section 302 IPC common intention section 34
+dowry death cruelty by husband and relatives
+"dying declaration" reliability corroboration
+circumstantial evidence chain must be complete
+arrest without a warrant for a cognizable offence
+right to privacy fundamental right Article 21
+"basic structure" doctrine constitutional amendment
+reservation in promotion creamy layer
+Article 14 arbitrary classification equality
+writ petition under Article 226 alternative remedy
+delay condonation sufficient cause limitation
+"res judicata" subsequent suit same parties
+specific performance of agreement to sell readiness and willingness
+adverse possession hostile open continuous
+partition suit coparcenary daughter share Hindu Succession
+land acquisition compensation market value comparable sales
+lapse of acquisition section 24(2) 2013 Act possession compensation
+arbitral award set aside patent illegality public policy
+appointment of arbitrator unilateral ineligible
+section 11 arbitration seat and venue
+insolvency resolution plan committee of creditors commercial wisdom
+section 7 IBC default financial creditor admission
+cheque dishonour section 138 Negotiable Instruments Act security cheque
+income tax reassessment notice reason to believe
+GST input tax credit refund
+customs duty valuation import
+service law regularisation of temporary employees
+pension benefits retirement arrears
+disciplinary inquiry natural justice opportunity of hearing
+termination of service without notice workman
+motor accident compensation multiplier future prospects
+medical negligence doctor standard of care
+environment clearance forest land mining
+electricity tariff regulatory commission
+sale deed registration stamp duty
+eviction of tenant bona fide requirement
+contempt of court wilful disobedience
+death penalty rarest of rare mitigating circumstances
+juvenile age determination school certificate
+NDPS commercial quantity section 37 bail
+POCSO victim testimony sole witness
+money laundering proceeds of crime attachment || statute=pmla-2002
+sentence reduction remission || years=2018-2022
+election petition corrupt practice || statute=rp-act-1951
+quashing of FIR settlement between parties || statute=crpc, section=482
+promotion seniority || judge=INDIRA BANERJEE

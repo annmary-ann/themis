@@ -25,8 +25,7 @@ class StatuteFilter:
         name = BY_ID[self.statute].name if self.statute in BY_ID else self.statute
         return f"Section {self.provision} of {name}" if self.provision else name
 
-    def content_hashes_sql(self) -> tuple[str, dict[str, Any]]:
-        """SQL selecting the content hashes of matching paragraphs, and its parameters."""
+    def _conditions(self) -> tuple[list[str], dict[str, Any]]:
         conditions = ["r.statute_id = :f_statute"]
         params: dict[str, Any] = {"f_statute": self.statute}
         if self.provision:
@@ -36,8 +35,19 @@ class StatuteFilter:
             params["f_provision"] = self.provision.replace(" ", "")
         if not self.include_inferred:
             conditions.append("r.resolution <> 'inferred'")
+        return conditions, params
+
+    def paragraph_ids_sql(self) -> tuple[str, dict[str, Any]]:
+        """SQL selecting the ids of matching paragraphs, and its parameters."""
+        conditions, params = self._conditions()
+        sql = "SELECT r.paragraph_id FROM paragraph_references r WHERE " + " AND ".join(conditions)  # noqa: S608
+        return sql, params
+
+    def content_hashes_sql(self) -> tuple[str, dict[str, Any]]:
+        """SQL selecting the content hashes of matching paragraphs, and its parameters."""
+        conditions, params = self._conditions()
         sql = (
-            "SELECT p.content_hash FROM paragraph_references r "  # noqa: S608 (fixed fragments)
+            "SELECT p.content_hash FROM paragraph_references r "  # noqa: S608
             "JOIN paragraphs p ON p.id = r.paragraph_id WHERE " + " AND ".join(conditions)
         )
         return sql, params
