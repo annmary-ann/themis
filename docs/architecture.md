@@ -83,7 +83,7 @@ flowchart LR
 
 ### 4.1 Offline pipeline
 
-Runs as `themis ingest` (#12). Every stage is idempotent and can run on its own, so a failed run resumes instead of starting over.
+Runs as `themis ingest` (#12): every stage in order, or one with `themis ingest <stage>`. Every stage is idempotent, so a failed run resumes instead of starting over; after a failure the later stages are skipped, since each reads what the one before it wrote. Each run writes `reports/ingest-<date>.md` (status, time, counts and failures per stage, then each stage's own report) and logs stage and per-year events, as JSON lines with `THEMIS_LOG_FORMAT=json`.
 
 1. **Metadata (#7):** reads the dataset's Parquet metadata for the chosen years and upserts one row per judgment: title, date, bench, citation, parties, source URL.
 2. **Text (#8):** downloads PDFs with retries and a local cache, extracts text with PyMuPDF, and records failures (for example scanned PDFs with no text layer) instead of silently dropping them.

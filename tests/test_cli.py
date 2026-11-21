@@ -36,9 +36,44 @@ def test_parse_years_rejects_bad_input(spec: str) -> None:
         parse_years(spec)
 
 
-def test_ingest_requires_a_stage() -> None:
+@pytest.fixture
+def ingest_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[list[str], list[int] | None]]:
+    calls: list[tuple[list[str], list[int] | None]] = []
+
+    def fake(stages: list[str], years: list[int] | None) -> int:
+        calls.append((stages, years))
+        return 0
+
+    monkeypatch.setattr("themis.cli._ingest", fake)
+    return calls
+
+
+def test_ingest_without_a_stage_runs_every_stage_in_order(
+    ingest_calls: list[tuple[list[str], list[int] | None]],
+) -> None:
+    assert main(["ingest", "--years", "2022"]) == 0
+
+    assert ingest_calls == [
+        (["metadata", "text", "paragraphs", "references", "embeddings"], [2022])
+    ]
+
+
+def test_ingest_can_skip_stages(ingest_calls: list[tuple[list[str], list[int] | None]]) -> None:
+    main(["ingest", "--skip", "embeddings", "--skip", "references"])
+
+    assert ingest_calls == [(["metadata", "text", "paragraphs"], None)]
+
+
+def test_one_stage_runs_alone(ingest_calls: list[tuple[list[str], list[int] | None]]) -> None:
+    main(["ingest", "text", "--years", "2015-2016"])
+    main(["ingest", "--years", "2022", "paragraphs"])
+
+    assert ingest_calls == [(["text"], [2015, 2016]), (["paragraphs"], [2022])]
+
+
+def test_unknown_stage_is_rejected() -> None:
     with pytest.raises(SystemExit):
-        main(["ingest"])
+        main(["ingest", "--skip", "everything"])
 
 
 def test_embeddings_stage_takes_years() -> None:

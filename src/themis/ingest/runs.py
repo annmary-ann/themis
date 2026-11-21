@@ -1,5 +1,7 @@
 """Bookkeeping for pipeline runs: what ran, on which source files, and how it went."""
 
+import logging
+from dataclasses import asdict
 from typing import Any, Literal
 
 from sqlalchemy import Connection, Engine, func, insert, update
@@ -43,3 +45,13 @@ def record_source_file(
     conn.execute(
         insert(ingest_source_files).values(run_id=run_id, key=key, etag=etag, size_bytes=size_bytes)
     )
+
+
+def log_year(stage: str, stats: Any) -> None:
+    """Log a finished year's numeric stats as a ``year_finished`` event."""
+    fields = {
+        key: round(value, 1) if isinstance(value, float) else value
+        for key, value in asdict(stats).items()
+        if isinstance(value, int | float) and not isinstance(value, bool)
+    }
+    logging.getLogger(f"themis.ingest.{stage}").info("year_finished", extra=fields)

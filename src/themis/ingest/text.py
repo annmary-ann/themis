@@ -23,7 +23,7 @@ from sqlalchemy import Connection, Engine, func, literal_column, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.sql import Executable
 
-from themis.ingest.runs import finish_run, record_source_file, start_run
+from themis.ingest.runs import finish_run, log_year, record_source_file, start_run
 from themis.ingest.source import CachedArchive, DatasetSource
 from themis.storage.tables import judgment_texts, judgments
 
@@ -294,6 +294,7 @@ def ingest_text(
             archives = list(pool.map(fetch, years))
         for year, archive in zip(years, archives, strict=True):
             report.years.append(extract_year(engine, archive, year, run_id))
+            log_year("text", report.years[-1])
     except Exception as exc:
         finish_run(engine, run_id, "failed", [y.summary() for y in report.years], error=repr(exc))
         raise

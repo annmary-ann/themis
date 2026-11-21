@@ -26,6 +26,14 @@ class Settings(BaseSettings):
 
     env: Literal["dev", "test", "prod"] = "dev"
     log_level: LogLevel = "INFO"
+    log_format: Literal["text", "json"] = Field(
+        default="text",
+        description="text for people, json for one machine-readable object per line.",
+    )
+    reports_dir: Path = Field(
+        default=Path("reports"),
+        description="Where `themis ingest` writes ingest-<date>.md.",
+    )
 
     database_url: PostgresDsn = Field(
         default=PostgresDsn("postgresql://themis:themis@localhost:5433/themis"),

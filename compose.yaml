@@ -44,8 +44,10 @@ services:
       THEMIS_DATABASE_URL: postgresql://themis:themis@db:5432/themis
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
       THEMIS_DATA_DIR: /app/data
+      THEMIS_REPORTS_DIR: /app/reports
     volumes:
       - themis-data:/app/data # archive cache (~3.8 GB for 2015-2024), kept between runs
+      - ./reports:/app/reports # ingest reports land in the repo's (git-ignored) reports/
     depends_on:
       migrate:
         condition: service_completed_successfully
