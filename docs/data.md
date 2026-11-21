@@ -115,6 +115,31 @@ A re-run downloads nothing and skips all 1,017 PDFs as unchanged (0.8 s). The fu
 
 Numbered paragraphs average about 1,170 characters. How the splitter works, and its known limitations, are in [ADR-0007](adr/0007-paragraph-splitting.md).
 
+### Measured: reference extraction (#10)
+
+2022, extractor v1: 1,017 judgments in 49 s; a re-run skips all of them (2.4 s).
+
+| Court paragraphs | With a reference | Provisions | Case citations | Linked to a corpus judgment |
+|---|---|---|---|---|
+| 34,021 | 13,999 (41%) | 45,232 | 9,387 | 27 (only SCR/INSC citations can link) |
+
+How each provision's statute was found: named 24.7%, defined through the judgment's shorthand 19.7%, inherited from a chain 1.9%, defaulted (Article → Constitution, Order/Rule → CPC) 9.8%, inferred from the judgment's dominant statute 23.2%, unresolved 20.7%. Most cited (excluding inferred): Constitution 7,038, IPC 3,669, CrPC 2,078, CPC 1,269, Arbitration and Conciliation Act 859, IBC 703.
+
+**Precision, checked by hand.** References were reviewed in two random samples of 50 paragraphs that contain at least one reference: a development sample the rules were tuned on, then a held-out sample drawn and reviewed before any further change. Held-out results:
+
+| Statute found by | Correct |
+|---|---|
+| Named | 40/42 (95%) |
+| Defined | 27/27 (100%) |
+| Inherited | 1/1 |
+| **Explicit (the three above)** | **68/70 (97%)** |
+| Default | 19/21 (90%) |
+| Inferred | 17/23 (74%) |
+| **All with a statute** | **104/114 (91%)** |
+| Case citations | 37/37 (100%) |
+
+Every one of the 130 provisions in the held-out sample was a real provision. Because inference is clearly less precise, statute filters leave inferred references out by default. The review exposed six bugs that were then fixed (and pinned with unit tests): "Act of 1981" misparsed, a phrase ending in "constitution" taken as the Constitution, "to" not linking a chain, "the Code" inferred as the IPC, bare articles defaulted to the Constitution when the judgment cites the same article of a schedule, and a list of Acts turned into one id. On the held-out sample they remove 7 of the 10 errors; that figure is not independent, so 91% is the number reported. Both reviewed samples, with a verdict and reason for every reference, are in [`evals/references/review-2022.jsonl`](../evals/references/review-2022.jsonl); `uv run python scripts/reference_precision.py` recomputes these tables.
+
 ### Measured: embeddings (#11)
 
 `bge-small-en-v1.5` on CPU (AMD Ryzen 5 7520U, 4 cores / 8 threads, Docker with 8 GB), batch size 16:

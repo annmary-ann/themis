@@ -187,3 +187,70 @@ Index(
     postgresql_ops={"embedding_384": "vector_cosine_ops"},
     postgresql_where=paragraph_embeddings.c.model == "BAAI/bge-small-en-v1.5",
 )
+
+judgment_references = Table(
+    "judgment_references",
+    metadata,
+    Column(
+        "judgment_id",
+        BigInteger,
+        ForeignKey("judgments.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    # SHA-256 over the judgment's (paragraph id, content hash) list: changes on re-split.
+    Column("paragraphs_sha256", Text, nullable=False),
+    Column("extractor_version", Text, nullable=False),
+    Column("provision_count", Integer, nullable=False),
+    Column("citation_count", Integer, nullable=False),
+    Column("run_id", BigInteger, ForeignKey("ingest_runs.id"), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
+paragraph_references = Table(
+    "paragraph_references",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column(
+        "paragraph_id",
+        BigInteger,
+        ForeignKey("paragraphs.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column(
+        "judgment_id",
+        BigInteger,
+        ForeignKey("judgments.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("kind", Text, nullable=False),
+    # Provisions: registry id ("ipc") or slug ("arms-act-1959"); NULL when unresolved.
+    Column("statute_id", Text),
+    Column("statute_name", Text),
+    Column("provision", Text),  # "13(1)(d)"
+    Column("provision_base", Text),  # "13": what a filter on "Section 13" matches
+    Column("resolution", Text),  # how the statute was found (ADR-0009)
+    # Citations: normalised, and linked when the cited judgment is in the corpus.
+    Column("reporter", Text),
+    Column("citation", Text),
+    Column("cited_judgment_id", BigInteger, ForeignKey("judgments.id", ondelete="SET NULL")),
+    Column("surface", Text, nullable=False),
+    Column("char_start", Integer, nullable=False),
+    Column("char_end", Integer, nullable=False),
+    CheckConstraint(
+        "kind IN ('section', 'article', 'order_rule', 'citation')",
+        name="ck_paragraph_references_kind",
+    ),
+    CheckConstraint(
+        "resolution IS NULL OR resolution IN "
+        "('named', 'defined', 'inherited', 'default', 'inferred', 'unresolved')",
+        name="ck_paragraph_references_resolution",
+    ),
+    CheckConstraint(
+        "(kind = 'citation') = (citation IS NOT NULL)", name="ck_paragraph_references_citation"
+    ),
+    Index("ix_paragraph_references_statute", "statute_id", "provision_base"),
+    Index("ix_paragraph_references_paragraph", "paragraph_id"),
+    Index("ix_paragraph_references_judgment", "judgment_id"),
+    Index("ix_paragraph_references_citation", "citation"),
+    Index("ix_paragraph_references_cited", "cited_judgment_id"),
+)
