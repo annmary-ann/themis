@@ -4,7 +4,7 @@ import logging
 from dataclasses import asdict
 from typing import Any, Literal
 
-from sqlalchemy import Connection, Engine, func, insert, update
+from sqlalchemy import Connection, Engine, func, insert, text, update
 
 from themis.storage.tables import ingest_runs, ingest_source_files
 
@@ -55,3 +55,14 @@ def log_year(stage: str, stats: Any) -> None:
         if isinstance(value, int | float) and not isinstance(value, bool)
     }
     logging.getLogger(f"themis.ingest.{stage}").info("year_finished", extra=fields)
+
+
+def refresh_statistics(engine: Engine, *tables: str) -> None:
+    """ANALYZE tables after a bulk load, so the planner sees the new rows at once.
+
+    Without it, searches right after a large ingest can pick bad plans until autovacuum
+    catches up: one filtered full-text query took 286 ms instead of 22 ms (ADR-0010).
+    """
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        for table in tables:
+            conn.execute(text(f"ANALYZE {table}"))

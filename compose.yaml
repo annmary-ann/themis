@@ -5,6 +5,7 @@
 services:
   db:
     image: pgvector/pgvector:pg16
+    shm_size: 256mb # Docker's 64 MB default is too small for VACUUM and parallel queries
     environment:
       POSTGRES_USER: themis
       POSTGRES_PASSWORD: themis

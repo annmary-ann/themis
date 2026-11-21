@@ -20,7 +20,8 @@ Measured on the 2022 court paragraphs (34,021):
 4. **Quoted text is a phrase** that must match in order (`<->`). A stop word inside a phrase keeps its gap (`'suprem' <3> 'india'`), so "Supreme Court of India" matches even though "court" isn't indexed. When a query has phrases, they are required and the loose terms may relax to none.
 5. **Ranking** uses `ts_rank_cd` over every term and phrase, normalised by paragraph length, so paragraphs matching more of the query rank higher.
 6. **Filters** (year range, judges on the bench, statute or provision) are SQL conditions on the same query, so the GIN index and the filters combine in one plan. The statute filter is #10's `StatuteFilter`, which excludes inferred references by default.
-7. **`Retriever` interface** (`themis.retrieval.base`): `search(conn, query, filters, limit) -> list[Hit]`, where a hit is a paragraph id, judgment id and score. #14's vector and hybrid retrievers implement the same interface.
+7. **Plans are built for each query's values** (`SET LOCAL plan_cache_mode = force_custom_plan`). After five executions psycopg prepares a statement, and Postgres may then reuse a generic plan that ignores the filter values: a judge-filtered search went from 30 ms to 280-400 ms from its sixth run on. With custom plans every run took 26-34 ms. Bulk-loading stages also run `ANALYZE` when they finish, since stale statistics after loading 250k paragraphs caused the same kind of bad plan (286 ms instead of 22 ms).
+8. **`Retriever` interface** (`themis.retrieval.base`): `search(conn, query, filters, limit) -> list[Hit]`, where a hit is a paragraph id, judgment id and score. #14's vector and hybrid retrievers implement the same interface.
 
 ## Alternatives considered
 

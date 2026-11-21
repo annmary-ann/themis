@@ -168,6 +168,10 @@ class FullTextRetriever:
             "WHERE p.kind <> 'preamble' AND p.search_vector @@ CAST(:match AS tsquery)"
             f"{where} ORDER BY score DESC, p.id LIMIT :limit"
         )
+        # Plan each query for its actual values. After five runs psycopg prepares the
+        # statement, and Postgres may then reuse one generic plan for every filter and
+        # query: a judge-filtered search went from 30 ms to 280-400 ms (ADR-0010).
+        conn.execute(text("SET LOCAL plan_cache_mode = force_custom_plan"))
         hits: list[Hit] = []
         for k, match in query_plan.levels:
             rows = conn.execute(sql, {**params, "match": match}).all()

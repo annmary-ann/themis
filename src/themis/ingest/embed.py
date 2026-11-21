@@ -23,7 +23,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from themis.embedding.base import WINDOW_OVERLAP, Embedder, Window, plan_windows
 from themis.embedding.store import HNSW_INDEXES
-from themis.ingest.runs import finish_run, start_run
+from themis.ingest.runs import finish_run, refresh_statistics, start_run
 from themis.storage.tables import judgments, paragraph_embeddings, paragraphs
 
 STAGE = "embeddings"
@@ -196,5 +196,7 @@ def embed_paragraphs(
         report.seconds = time.perf_counter() - started
         finish_run(engine, run_id, "failed", report.summary(), error=repr(exc))
         raise
+    if report.embedded:
+        refresh_statistics(engine, "paragraph_embeddings")
     finish_run(engine, run_id, "succeeded", report.summary())
     return report

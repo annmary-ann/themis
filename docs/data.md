@@ -140,6 +140,28 @@ How each provision's statute was found: named 24.7%, defined through the judgmen
 
 Every one of the 130 provisions in the held-out sample was a real provision. Because inference is clearly less precise, statute filters leave inferred references out by default. The review exposed six bugs that were then fixed (and pinned with unit tests): "Act of 1981" misparsed, a phrase ending in "constitution" taken as the Constitution, "to" not linking a chain, "the Code" inferred as the IPC, bare articles defaulted to the Constitution when the judgment cites the same article of a schedule, and a list of Acts turned into one id. On the held-out sample they remove 7 of the 10 errors; that figure is not independent, so 91% is the number reported. Both reviewed samples, with a verdict and reason for every reference, are in [`evals/references/review-2022.jsonl`](../evals/references/review-2022.jsonl); `uv run python scripts/reference_precision.py` recomputes these tables.
 
+### Measured: the full 2015-2024 corpus (#12, #13)
+
+`themis ingest --years 2015-2024 --skip embeddings` with one archive downloaded at a time, on top of the already-loaded 2022: 38 min in total.
+
+| Stage | Time | Result |
+|---|---|---|
+| metadata | 18.5 s | 7,861 rows, all unchanged |
+| text | 27 min 32 s | 6,839 judgments extracted, 0 errors; 2 listed in 2023 metadata have no PDF in the archive (`2023_10_160_288`, `2023_3_30_compressed`) |
+| paragraphs | 4 min 30 s | 247,533 new paragraphs (286,672 in all; 244,871 are the court's own) |
+| references | 5 min 48 s | 291,427 provisions and 56,522 citations; 1,327 citations linked to judgments in the corpus |
+
+The decade's references resolve much as 2022's did: named 22.8%, defined 17.2%, inherited 1.7%, default 11.3%, inferred 23.7%, unresolved 23.4%. Embeddings for the other nine years are not done yet (about 15 hours on a laptop CPU).
+
+**Full-text search latency** (`uv run poe bench-search`): 50 queries from `evals/search-latency-queries.txt` (natural-language questions, section numbers, phrases, year/judge/statute filters), each run 5 times after a warm-up, 20 results each, over the 244,871 court paragraphs:
+
+| | p50 | p95 | max |
+|---|---|---|---|
+| 2022 only (34,021 paragraphs) | 6.2 ms | 16.7 ms | 22.5 ms |
+| 2015-2024 (244,871 paragraphs) | 6.5 ms | **20.6 ms** | 40.9 ms |
+
+Seven times the data cost almost nothing at the median, because most queries are answered at the strictest match level (ADR-0010). Two fixes were needed to get there: running `ANALYZE` after bulk loads, and building each search's plan for its own values (a reused generic plan made one judge-filtered query 280-400 ms). The GIN index is 78 MB.
+
 ### Measured: embeddings (#11)
 
 `bge-small-en-v1.5` on CPU (AMD Ryzen 5 7520U, 4 cores / 8 threads, Docker with 8 GB), batch size 16:
