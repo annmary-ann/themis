@@ -60,15 +60,14 @@ The Docker-based tasks also work on Windows machines where Smart App Control blo
 ### Building the corpus
 
 ```bash
-uv run poe cli ingest metadata --years 2022   # 1. metadata for one year, for development (~4 s)
-uv run poe cli ingest text --years 2022       # 2. download that year's PDFs and extract text (~1 min)
-uv run poe cli ingest paragraphs --years 2022 # 3. split into citable paragraphs (~25 s)
-
-uv run poe cli ingest metadata                # the full corpus, 2015-2024
-uv run poe cli ingest text                    # downloads ~3.8 GB once, cached in a Docker volume
-uv run poe cli ingest paragraphs
+uv run poe ingest --years 2022                     # every stage for one year (development corpus)
+uv run poe ingest --years 2022 --skip embeddings   # the same without the slow step (~3 min)
+uv run poe ingest                                  # the full corpus, 2015-2024
+uv run poe ingest text --years 2022                # one stage on its own
 ```
 
-Each stage is idempotent: a re-run writes only what changed (text extraction skips any PDF whose hash and extractor version are unchanged), and every run records which source files and ETags it read. See [`docs/data.md`](docs/data.md) for the corpus and its quirks.
+One command runs every stage in order: metadata → text (downloads ~3.8 GB for the decade once, cached in a Docker volume) → paragraphs → references → embeddings. Each run writes `reports/ingest-<date>.md`, with status, time, counts and failures per stage followed by each stage's detailed report, and logs every stage and year as it goes (`THEMIS_LOG_FORMAT=json` for one JSON object per line). If a stage fails, the later ones are skipped and the command exits non-zero.
+
+Every stage is idempotent: a re-run writes only what changed (text extraction skips any PDF whose hash and extractor version are unchanged; embeddings skip texts already embedded), so after a failure you just run it again. Every run records which source files and ETags it read. See [`docs/data.md`](docs/data.md) for the corpus, its quirks and measured timings.
 
 `uv run poe test-integration` uses a separate `themis_test` database, so it never touches the data you've loaded.

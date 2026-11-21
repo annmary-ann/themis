@@ -24,7 +24,7 @@ from typing import Any
 from sqlalchemy import Connection, Engine, bindparam, delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from themis.ingest.runs import finish_run, start_run
+from themis.ingest.runs import finish_run, log_year, start_run
 from themis.references.extract import EXTRACTOR_VERSION, citation_key, extract_judgment
 from themis.storage.tables import (
     judgment_references,
@@ -285,6 +285,7 @@ def ingest_references(engine: Engine, years: Sequence[int]) -> ReferenceReport:
     try:
         for year in years:
             report.years.append(extract_year(engine, year, run_id))
+            log_year("references", report.years[-1])
         report.linked = link_citations(engine)
         report.top_statutes = _top_statutes(engine)
     except Exception as exc:

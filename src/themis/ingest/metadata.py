@@ -21,7 +21,7 @@ from sqlalchemy import Connection, Engine, func, literal_column, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.sql import Executable
 
-from themis.ingest.runs import finish_run, record_source_file, start_run
+from themis.ingest.runs import finish_run, log_year, record_source_file, start_run
 from themis.ingest.source import DatasetSource
 from themis.storage.tables import judgments
 
@@ -291,6 +291,7 @@ def ingest_metadata(engine: Engine, source: DatasetSource, years: Sequence[int])
                 upsert_judgments(conn, records, run_id, stats)
             stats.seconds = time.perf_counter() - started
             report.years.append(stats)
+            log_year("metadata", stats)
         with engine.connect() as conn:
             report.total_in_database = conn.scalar(select(func.count()).select_from(judgments)) or 0
     except Exception as exc:
