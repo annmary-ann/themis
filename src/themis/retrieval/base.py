@@ -8,7 +8,7 @@ it's given. A hit is always a citable paragraph.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 from sqlalchemy import Connection
 
@@ -29,6 +29,32 @@ class SearchFilters:
 
 
 NO_FILTERS = SearchFilters()
+
+
+def filter_sql(filters: SearchFilters, params: dict[str, Any]) -> tuple[str, str]:
+    """(extra FROM, extra WHERE) restricting ``paragraphs p`` to ``filters``.
+
+    Fills in the parameters it binds (year_from, year_to, judges, f_*). Every strategy
+    uses this, so a filter means the same thing in full-text and vector search.
+    """
+    joins, conditions = "", []
+    if filters.needs_judgments:
+        joins = " JOIN judgments j ON j.id = p.judgment_id"
+        if filters.year_from is not None:
+            conditions.append("j.year >= :year_from")
+            params["year_from"] = filters.year_from
+        if filters.year_to is not None:
+            conditions.append("j.year <= :year_to")
+            params["year_to"] = filters.year_to
+        if filters.judges:
+            conditions.append("j.bench && CAST(:judges AS text[])")
+            params["judges"] = [j.upper() for j in filters.judges]
+    if filters.statute is not None:
+        subquery, statute_params = filters.statute.paragraph_ids_sql()
+        conditions.append(f"p.id IN ({subquery})")
+        params.update(statute_params)
+    where = "".join(f" AND {c}" for c in conditions)
+    return joins, where
 
 
 @dataclass(frozen=True, slots=True)

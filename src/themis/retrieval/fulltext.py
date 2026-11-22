@@ -29,7 +29,7 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 
-from themis.retrieval.base import NO_FILTERS, Hit, SearchFilters
+from themis.retrieval.base import NO_FILTERS, Hit, SearchFilters, filter_sql
 from themis.retrieval.stopwords import LEGAL_STOP_LEXEMES
 
 # More loose terms than this and the combinations grow too fast; the rest still rank.
@@ -127,28 +127,6 @@ def plan(analysed: Analysed) -> QueryPlan:
     return QueryPlan(rank, levels)
 
 
-def _filter_sql(filters: SearchFilters, params: dict[str, Any]) -> tuple[str, str]:
-    """(extra FROM, extra WHERE) for the filters, filling in their parameters."""
-    joins, conditions = "", []
-    if filters.needs_judgments:
-        joins = " JOIN judgments j ON j.id = p.judgment_id"
-        if filters.year_from is not None:
-            conditions.append("j.year >= :year_from")
-            params["year_from"] = filters.year_from
-        if filters.year_to is not None:
-            conditions.append("j.year <= :year_to")
-            params["year_to"] = filters.year_to
-        if filters.judges:
-            conditions.append("j.bench && CAST(:judges AS text[])")
-            params["judges"] = [j.upper() for j in filters.judges]
-    if filters.statute is not None:
-        subquery, statute_params = filters.statute.paragraph_ids_sql()
-        conditions.append(f"p.id IN ({subquery})")
-        params.update(statute_params)
-    where = "".join(f" AND {c}" for c in conditions)
-    return joins, where
-
-
 class FullTextRetriever:
     name = "fulltext"
 
@@ -160,7 +138,7 @@ class FullTextRetriever:
             return []
         query_plan = plan(analysed)
         params: dict[str, Any] = {"rank": query_plan.rank, "limit": limit}
-        joins, where = _filter_sql(filters, params)
+        joins, where = filter_sql(filters, params)
         sql = text(
             "SELECT p.id, p.judgment_id, "  # noqa: S608 (fixed fragments; values are bound)
             f"ts_rank_cd(p.search_vector, CAST(:rank AS tsquery), {RANK_NORMALISATION}) "
