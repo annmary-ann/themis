@@ -39,6 +39,9 @@ STAGE_HELP = {
     "references": "Extract statute and case references (needs paragraphs)",
     "embeddings": "Embed paragraphs with the local model (needs paragraphs)",
 }
+# Kept in step with themis.retrieval.strategies.STRATEGIES (a test checks); not imported
+# so that `themis --version` loads no database code.
+SEARCH_STRATEGIES = ("fulltext", "vector", "hybrid")
 YEARS_HELP = 'Years to process, e.g. "2022" or "2015-2024" (default: the configured corpus)'
 
 
@@ -70,7 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
         stage = stages.add_parser(name, help=STAGE_HELP[name])
         stage.add_argument("--years", type=parse_years, default=None, help=YEARS_HELP)
 
-    search = commands.add_parser("search", help="Search paragraphs (full-text for now)")
+    search = commands.add_parser("search", help="Search paragraphs")
     search.add_argument("query", help='Words, and "quoted phrases" that must appear as written')
     search.add_argument("--years", type=parse_years, help="Only judgments from these years")
     search.add_argument(
@@ -82,6 +85,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--include-inferred",
         action="store_true",
         help="Also count references whose statute was inferred (less precise, ADR-0009)",
+    )
+    search.add_argument(
+        "--strategy",
+        choices=SEARCH_STRATEGIES,
+        default="fulltext",
+        help="fulltext (default until the retrieval eval, #16, picks one), vector, or hybrid "
+        "(both, fused by rank). Vector search only finds embedded years.",
     )
     search.add_argument("--limit", type=int, default=10)
     return parser
@@ -96,7 +106,7 @@ def _search(args: argparse.Namespace) -> int:
     from themis.ingest.paragraphs import Paragraph, citation_anchor
     from themis.references.filters import StatuteFilter
     from themis.retrieval.base import SearchFilters
-    from themis.retrieval.fulltext import FullTextRetriever
+    from themis.retrieval.strategies import build_retriever
     from themis.storage.tables import judgments, paragraphs
 
     if args.section and not args.statute:
@@ -111,9 +121,11 @@ def _search(args: argparse.Namespace) -> int:
         judges=tuple(args.judge),
         statute=statute,
     )
-    with make_engine(get_settings()).connect() as conn:
+    settings = get_settings()
+    retriever = build_retriever(args.strategy, settings)
+    with make_engine(settings).connect() as conn:
         started = time.perf_counter()
-        hits = FullTextRetriever().search(conn, args.query, filters, args.limit)
+        hits = retriever.search(conn, args.query, filters, args.limit)
         elapsed = (time.perf_counter() - started) * 1000
         for rank, hit in enumerate(hits, start=1):
             row = conn.execute(
@@ -129,7 +141,8 @@ def _search(args: argparse.Namespace) -> int:
             )  # fmt: skip
             anchor = citation_anchor(row.title, paragraph, row.neutral_citation)
             snippet = " ".join(row.text.split())[:220]
-            print(f"{rank:>2}. {hit.score:.3f} {anchor}")
+            how = hit.details.get("ranks", "")
+            print(f"{rank:>2}. {hit.score:.3f} {anchor} {how}".rstrip())
             print(f"    {snippet}")
     print(f"{len(hits)} hits in {elapsed:.1f} ms", file=sys.stderr)
     return 0

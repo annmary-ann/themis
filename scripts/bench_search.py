@@ -1,11 +1,13 @@
 """Search latency: p50 / p95 / max over a fixed query set.
 
-    uv run poe bench-search                 # full-text, in Docker against the dev database
-    python scripts/bench_search.py [QUERIES] [--repeat 5]
+    uv run poe bench-search                      # full-text, in Docker against the dev database
+    uv run poe bench-search --strategy hybrid    # or vector; loads the embedding model
+    python scripts/bench_search.py [QUERIES] [--repeat 5] [--strategy NAME]
 
 Each query runs once to warm caches, then ``--repeat`` times; every timed run counts.
-Timing covers what a caller waits for: query analysis plus every match level, on a
-connection that is already open.
+Timing covers what a caller waits for on a connection that is already open: query
+analysis and every match level for full-text, embedding the query for vector, both for
+hybrid. Loading the model is not timed.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from themis.config import get_settings
 from themis.db import make_engine
 from themis.references.filters import StatuteFilter
 from themis.retrieval.base import SearchFilters
-from themis.retrieval.fulltext import FullTextRetriever
+from themis.retrieval.strategies import STRATEGIES, build_retriever
 from themis.storage.tables import judgments, paragraphs
 
 
@@ -51,6 +53,7 @@ def main() -> None:
     parser.add_argument("queries", nargs="?", default="evals/search-latency-queries.txt")
     parser.add_argument("--repeat", type=int, default=5)
     parser.add_argument("--limit", type=int, default=20)
+    parser.add_argument("--strategy", choices=STRATEGIES, default="fulltext")
     args = parser.parse_args()
 
     lines = [
@@ -58,8 +61,9 @@ def main() -> None:
         for line in Path(args.queries).read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.startswith("#")
     ]
-    retriever = FullTextRetriever()
-    engine = make_engine(get_settings())
+    settings = get_settings()
+    retriever = build_retriever(args.strategy, settings)
+    engine = make_engine(settings)
     timings: list[float] = []
     slowest: list[tuple[float, str, int]] = []
     with engine.connect() as conn:
@@ -78,6 +82,7 @@ def main() -> None:
                 runs.append((time.perf_counter() - started) * 1000)
             timings += runs
             slowest.append((max(runs), line, len(hits)))
+    print(f"Strategy: {args.strategy}")
     print(f"Corpus: {corpus[0]:,} court paragraphs from {corpus[1]} years")
     runs_total = len(timings)
     print(f"{len(lines)} queries x {args.repeat} runs = {runs_total} searches, limit {args.limit}")

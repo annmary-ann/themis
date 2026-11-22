@@ -10,6 +10,7 @@ small subset, too slow for the full corpus).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import Connection, text
 
@@ -58,22 +59,29 @@ def nearest(
     query: Vectors,
     limit: int,
     statute: StatuteFilter | None = None,
+    restrict: tuple[str, dict[str, Any]] | None = None,
 ) -> list[Hit]:
     """The ``limit`` paragraph texts closest to ``query``, best window per text.
 
     With ``statute``, only paragraphs citing that statute (or provision) are searched.
-    The HNSW index is still used: pgvector's iterative scan keeps walking the graph
-    until enough rows pass the filter, rather than returning too few.
+    ``restrict`` is any other (SQL selecting content hashes, its parameters), such as
+    the paragraphs of one year or one judge. The HNSW index is still used: pgvector's
+    iterative scan keeps walking the graph until enough rows pass the filter, rather
+    than returning too few.
     """
     params: dict[str, object] = {"q": vector_literal(query), "model": model, "k": limit * 2}
-    where = ""
+    conditions = []
     if statute is not None:
         subquery, filter_params = statute.content_hashes_sql()
-        where = f"content_hash IN ({subquery})"
+        conditions.append(f"content_hash IN ({subquery})")
         params.update(filter_params)
+    if restrict is not None:
+        conditions.append(f"content_hash IN ({restrict[0]})")
+        params.update(restrict[1])
+    where = " AND ".join(conditions)
     if model in HNSW_INDEXES:
         conn.execute(text(f"SET LOCAL hnsw.ef_search = {EF_SEARCH}"))
-        if statute is not None:
+        if conditions:
             conn.execute(text("SET LOCAL hnsw.iterative_scan = relaxed_order"))
     # Windows of one paragraph compete for places, so over-fetch and keep the best.
     rows = conn.execute(text(search_sql(model, where)), params)

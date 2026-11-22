@@ -162,6 +162,16 @@ The decade's references resolve much as 2022's did: named 22.8%, defined 17.2%, 
 
 Seven times the data cost almost nothing at the median, because most queries are answered at the strictest match level (ADR-0010). Two fixes were needed to get there: running `ANALYZE` after bulk loads, and building each search's plan for its own values (a reused generic plan made one judge-filtered query 280-400 ms). The GIN index is 78 MB.
 
+**Vector and hybrid search latency** (#14, `uv run poe bench-search --strategy vector|hybrid`): same 50 queries, same method, re-measured for all three on 22 Nov 2026. Vectors cover 2022 only (39,903 vectors), full-text covers the decade:
+
+| Strategy | p50 | p95 | max |
+|---|---|---|---|
+| fulltext | 6.3 ms | 17.1 ms | 32.4 ms |
+| vector (includes embedding the query on CPU) | 21.7 ms | 44.9 ms | 94.8 ms |
+| hybrid (both at depth 50, fused) | 44.2 ms | 86.2 ms | 234.5 ms |
+
+The slowest vector query is judge-filtered (95 ms): a selective filter makes the HNSW iterative scan walk further. Until the other years are embedded, vector hits come only from 2022, and hybrid hits in other years come only from full-text (ADR-0011).
+
 ### Measured: embeddings (#11)
 
 `bge-small-en-v1.5` on CPU (AMD Ryzen 5 7520U, 4 cores / 8 threads, Docker with 8 GB), batch size 16:
