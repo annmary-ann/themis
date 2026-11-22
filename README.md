@@ -76,7 +76,7 @@ Every stage is idempotent: a re-run writes only what changed (text extraction sk
 uv run poe cli search 'bail for an undertrial held for years without trial'
 uv run poe cli search '"anticipatory bail" custodial interrogation' --years 2018-2024
 uv run poe cli search 'quashing FIR settlement' --statute crpc --section 482 --judge "INDIRA BANERJEE"
-uv run poe cli search 'can the police arrest someone without a warrant' --strategy hybrid
+uv run poe cli search 'can the police arrest someone without a warrant' --strategy hybrid-rerank
 ```
 
 Three strategies, all with the same filters:
@@ -84,7 +84,8 @@ Three strategies, all with the same filters:
 - `--strategy fulltext` (the default until the retrieval eval in #16 picks one). Quoted phrases must appear as written, and a paragraph must contain all of a query's other terms, relaxing to at least half when that finds too little.
 - `--strategy vector` finds paraphrases with the embedding model. It only covers years that have been embedded.
 - `--strategy hybrid` runs both and merges them by reciprocal rank fusion, showing each hit's rank in each list.
+- `--strategy hybrid-rerank` has a local cross-encoder reread the top 50 fused results and reorder them, within a latency budget (`THEMIS_RERANK_BUDGET_MS`, default 1.5 s; see [ADR-0012](docs/adr/0012-cross-encoder-reranking.md)). Plain `hybrid` is the off switch.
 
-`uv run poe bench-search [--strategy vector|hybrid]` measures latency over the loaded corpus. p95 over 2015-2024: full-text 17 ms, vector 45 ms, hybrid 86 ms. Reranking follows in #15.
+`uv run poe bench-search [--strategy vector|hybrid|hybrid-rerank]` measures latency over the loaded corpus. p95 over 2015-2024: full-text 17 ms, vector 45 ms, hybrid 86 ms, hybrid-rerank 1.52 s (laptop CPU).
 
 `uv run poe test-integration` uses a separate `themis_test` database, so it never touches the data you've loaded.

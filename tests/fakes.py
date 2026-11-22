@@ -45,3 +45,20 @@ class HashEmbedder:
 
     def embed_query(self, text: str) -> Vectors:
         return self._vector(text).reshape(1, self.dim)
+
+
+class OverlapReranker:
+    """A ``Reranker`` without a model: the score is how many query words a text contains.
+
+    Every call is recorded, so tests can see what was scored and in which batches.
+    """
+
+    name = "test/overlap"
+
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+
+    def score(self, query: str, texts: Sequence[str]) -> list[float]:
+        self.calls.append(list(texts))
+        words = set(query.lower().split())
+        return [float(len(words & set(t.lower().rstrip(".").split()))) for t in texts]

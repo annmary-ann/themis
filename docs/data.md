@@ -169,8 +169,9 @@ Seven times the data cost almost nothing at the median, because most queries are
 | fulltext | 6.3 ms | 17.1 ms | 32.4 ms |
 | vector (includes embedding the query on CPU) | 21.7 ms | 44.9 ms | 94.8 ms |
 | hybrid (both at depth 50, fused) | 44.2 ms | 86.2 ms | 234.5 ms |
+| hybrid-rerank (#15, MiniLM-L-6 on CPU, 1.5 s budget; 2 runs per query) | 1,354 ms | 1,522 ms | 1,818 ms |
 
-The slowest vector query is judge-filtered (95 ms): a selective filter makes the HNSW iterative scan walk further. Until the other years are embedded, vector hits come only from 2022, and hybrid hits in other years come only from full-text (ADR-0011).
+Reranking dominates its strategy's time; the budget (ADR-0012) keeps p95 at about 1.5 s. Oversized paragraphs, judgments the splitter left whole (1,120 over 2,000 words, 113 over 10,000), are cut before the reranker tokenizes them. The slowest vector query is judge-filtered (95 ms): a selective filter makes the HNSW iterative scan walk further. Until the other years are embedded, vector hits come only from 2022, and hybrid hits in other years come only from full-text (ADR-0011).
 
 ### Measured: embeddings (#11)
 

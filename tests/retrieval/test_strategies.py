@@ -1,11 +1,12 @@
 import pytest
 
-from tests.fakes import HashEmbedder
+from tests.fakes import HashEmbedder, OverlapReranker
 from themis.cli import SEARCH_STRATEGIES
 from themis.config import Settings
 from themis.embedding.base import Embedder
 from themis.retrieval.fulltext import FullTextRetriever
 from themis.retrieval.hybrid import HybridRetriever
+from themis.retrieval.rerank import RerankedRetriever, Reranker
 from themis.retrieval.strategies import STRATEGIES, build_retriever
 from themis.retrieval.vector import VectorRetriever
 
@@ -43,9 +44,30 @@ def test_hybrid_combines_both() -> None:
     assert retriever.name == "hybrid"
 
 
+def fake_reranker(settings: Settings) -> Reranker:  # noqa: ARG001
+    return OverlapReranker()
+
+
 def test_every_strategy_builds_and_names_itself() -> None:
     for name in STRATEGIES:
-        assert build_retriever(name, Settings(), Loader()).name == name
+        assert build_retriever(name, Settings(), Loader(), fake_reranker).name == name
+
+
+def test_hybrid_rerank_wraps_hybrid_with_the_configured_depth_and_budget() -> None:
+    settings = Settings(rerank_depth=30, rerank_budget_ms=500)
+
+    retriever = build_retriever("hybrid-rerank", settings, Loader(), fake_reranker)
+
+    assert isinstance(retriever, RerankedRetriever)
+    assert isinstance(retriever._base, HybridRetriever)
+    assert (retriever._depth, retriever._budget_ms) == (30, 500)
+
+
+def test_hybrid_loads_no_reranker() -> None:
+    def refuse(settings: Settings) -> Reranker:
+        raise AssertionError(settings)
+
+    assert build_retriever("hybrid", Settings(), Loader(), refuse).name == "hybrid"
 
 
 def test_unknown_strategy() -> None:

@@ -102,7 +102,7 @@ Hybrid by default ([ADR-002](adr/0002-hybrid-retrieval.md)):
 1. **Full-text search (#13)** catches exact legal terms: section numbers, case names, Latin phrases. Postgres `tsvector` with legal stop words removed, a partial GIN index, quoted phrases, and minimum-should-match (all terms first, relaxing to half) so natural-language questions are neither too strict nor slow. See [ADR-0010](adr/0010-full-text-search.md).
 2. **Vector search (#14)** catches paraphrases: "arrest without a warrant" finds paragraphs about "cognizable offences". Vectors are stored per distinct text; filters become a restriction the HNSW scan checks as it goes (iterative scan), so filtered queries still use the index. See [ADR-0011](adr/0011-vector-and-hybrid-search.md).
 3. **Reciprocal rank fusion (#14)** merges the top 50 of each list without having to calibrate their scores against each other.
-4. **Cross-encoder reranking (#15)** reorders the top 50 by reading each question and paragraph together.
+4. **Cross-encoder reranking (#15)** reorders the top 50 by reading each question and paragraph together. A local MiniLM cross-encoder on CPU scores candidates in fused order within a latency budget; the `hybrid` strategy is the off switch. See [ADR-0012](adr/0012-cross-encoder-reranking.md).
 
 Filters (year range, bench, statute) apply before ranking. All strategies sit behind one `Retriever` interface so the retrieval eval (#16) can compare them on the same gold queries. The default is chosen from those numbers, not assumed.
 
@@ -211,3 +211,4 @@ Tentative until the baselines in #16 and #24 exist; the README will report measu
 | [0009](adr/0009-reference-extraction.md) | Extract references with rules and judgment context, and label how each statute was found |
 | [0010](adr/0010-full-text-search.md) | Full-text search in Postgres with legal stop words and minimum-should-match |
 | [0011](adr/0011-vector-and-hybrid-search.md) | Vector search over per-text embeddings, fused with full-text by reciprocal rank |
+| [0012](adr/0012-cross-encoder-reranking.md) | Cross-encoder reranking on CPU with a latency budget |
