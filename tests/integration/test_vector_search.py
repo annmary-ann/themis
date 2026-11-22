@@ -12,7 +12,7 @@ from collections.abc import Iterator
 import pytest
 from sqlalchemy import Engine, insert, select, text
 
-from tests.fakes import HashEmbedder
+from tests.fakes import HashEmbedder, OverlapReranker
 from themis.db import make_engine
 from themis.ingest.embed import embed_paragraphs
 from themis.ingest.references import ingest_references
@@ -21,6 +21,7 @@ from themis.references.filters import StatuteFilter
 from themis.retrieval.base import Hit, SearchFilters
 from themis.retrieval.fulltext import FullTextRetriever
 from themis.retrieval.hybrid import HybridRetriever
+from themis.retrieval.rerank import RerankedRetriever
 from themis.retrieval.vector import VectorRetriever
 from themis.storage.tables import judgments, paragraphs
 
@@ -192,3 +193,20 @@ def test_hybrid_ranks_a_paragraph_both_strategies_found_first(engine: Engine) ->
     # Every court paragraph comes back: the vector list has them all.
     assert len(hits) == 7
     assert all("vector" in h.details["ranks"] for h in hits)  # type: ignore[operator]
+
+
+def test_hybrid_rerank_reads_paragraph_texts_and_reorders(engine: Engine) -> None:
+    hybrid = HybridRetriever(
+        [FullTextRetriever(), VectorRetriever(HashEmbedder(name=INDEXED, dim=384))]
+    )
+    reranker = OverlapReranker()
+    retriever = RerankedRetriever(hybrid, reranker)
+    query = "bail undertrial granted"
+    with engine.begin() as conn:
+        hits = retriever.search(conn, query, SearchFilters(year_from=2022), limit=3)
+        top = conn.scalar(select(paragraphs.c.text).where(paragraphs.c.id == hits[0].paragraph_id))
+
+    assert top == "Bail under Section 439 CrPC was granted to the undertrial."
+    assert hits[0].score == 3.0
+    assert sum(len(c) for c in reranker.calls) == 4  # the 2022 court paragraphs, once each
+    assert HEADNOTE not in [t for call in reranker.calls for t in call]

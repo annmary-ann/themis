@@ -81,6 +81,27 @@ class Settings(BaseSettings):
         description="CPU threads for the embedding model (default: all cores).",
     )
 
+    rerank_model: str = Field(
+        default="Xenova/ms-marco-MiniLM-L-6-v2",
+        description="Cross-encoder for the hybrid-rerank strategy (themis.retrieval."
+        "cross_encoder.MODELS, ADR-0012).",
+    )
+    rerank_depth: int = Field(
+        default=50, ge=1, le=200, description="How many fused candidates the reranker reads."
+    )
+    rerank_max_tokens: int = Field(
+        default=256,
+        ge=32,
+        le=512,
+        description="Question + paragraph are cut to this many tokens for reranking.",
+    )
+    rerank_budget_ms: float = Field(
+        default=1500,
+        ge=0,
+        description="Stop reranking after this long; unscored candidates keep their fused "
+        "order. 0 = no budget. To switch reranking off, use the hybrid strategy.",
+    )
+
     @model_validator(mode="after")
     def _check_year_range(self) -> Self:
         if self.corpus_year_start > self.corpus_year_end:

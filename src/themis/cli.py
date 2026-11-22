@@ -41,7 +41,7 @@ STAGE_HELP = {
 }
 # Kept in step with themis.retrieval.strategies.STRATEGIES (a test checks); not imported
 # so that `themis --version` loads no database code.
-SEARCH_STRATEGIES = ("fulltext", "vector", "hybrid")
+SEARCH_STRATEGIES = ("fulltext", "vector", "hybrid", "hybrid-rerank")
 YEARS_HELP = 'Years to process, e.g. "2022" or "2015-2024" (default: the configured corpus)'
 
 
@@ -90,8 +90,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--strategy",
         choices=SEARCH_STRATEGIES,
         default="fulltext",
-        help="fulltext (default until the retrieval eval, #16, picks one), vector, or hybrid "
-        "(both, fused by rank). Vector search only finds embedded years.",
+        help="fulltext (default until the retrieval eval, #16, picks one), vector, hybrid "
+        "(both, fused by rank), or hybrid-rerank (hybrid reordered by a cross-encoder). "
+        "Vector search only finds embedded years.",
     )
     search.add_argument("--limit", type=int, default=10)
     return parser
@@ -141,7 +142,11 @@ def _search(args: argparse.Namespace) -> int:
             )  # fmt: skip
             anchor = citation_anchor(row.title, paragraph, row.neutral_citation)
             snippet = " ".join(row.text.split())[:220]
-            how = hit.details.get("ranks", "")
+            how = " ".join(
+                f"{key}={hit.details[key]}"
+                for key in ("base_rank", "ranks", "reranked")
+                if key in hit.details
+            )
             print(f"{rank:>2}. {hit.score:.3f} {anchor} {how}".rstrip())
             print(f"    {snippet}")
     print(f"{len(hits)} hits in {elapsed:.1f} ms", file=sys.stderr)
