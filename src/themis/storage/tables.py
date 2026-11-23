@@ -8,11 +8,13 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     ARRAY,
     BigInteger,
+    Boolean,
     CheckConstraint,
     Column,
     Computed,
     Date,
     DateTime,
+    Double,
     ForeignKey,
     Identity,
     Index,
@@ -281,4 +283,23 @@ paragraph_references = Table(
     Index("ix_paragraph_references_judgment", "judgment_id"),
     Index("ix_paragraph_references_citation", "citation"),
     Index("ix_paragraph_references_cited", "cited_judgment_id"),
+)
+
+# One row per language-model call: what it was for, tokens, cost and latency (#17,
+# ADR-0003). Cache hits are rows too, with cached = true and no cost.
+llm_calls = Table(
+    "llm_calls",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("at", DateTime(timezone=True), nullable=False),
+    Column("purpose", Text, nullable=False),
+    Column("provider", Text, nullable=False),
+    Column("model", Text, nullable=False),
+    Column("input_tokens", Integer, nullable=False),
+    Column("output_tokens", Integer, nullable=False),
+    Column("cost_usd", Double, nullable=False),
+    Column("latency_ms", Double, nullable=False),
+    Column("cached", Boolean, nullable=False),
+    Column("error", Text),
+    Index("ix_llm_calls_at", "at"),
 )
