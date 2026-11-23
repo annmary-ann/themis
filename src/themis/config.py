@@ -106,6 +106,30 @@ class Settings(BaseSettings):
         "order. 0 = no budget. To switch reranking off, use the hybrid strategy.",
     )
 
+    # ---------- language model (ADR-0003, #17) ----------
+    llm_provider: Literal["local", "hosted", "fake"] = Field(
+        default="local",
+        description="local = Ollama on this machine; hosted = a paid API (vendor not "
+        "chosen yet); fake = scripted replies, no model.",
+    )
+    llm_model: str = Field(default="qwen2.5:3b", description="Model name as the provider knows it.")
+    ollama_url: str = Field(
+        default="http://localhost:11434",
+        description="Ollama's API. From a container: http://host.docker.internal:11434.",
+    )
+    llm_timeout_s: float = Field(default=120.0, gt=0, description="Per-call timeout.")
+    llm_max_attempts: int = Field(
+        default=3, ge=1, le=10, description="Attempts for timeouts, overload and 5xx errors."
+    )
+    llm_cache: Literal["off", "read-write", "replay"] = Field(
+        default="off",
+        description="Response cache: read-write records and reuses replies; replay only "
+        "reuses them and fails on a miss (tests and CI).",
+    )
+    llm_cache_dir: Path = Field(
+        default=Path(".cache/llm"), description="Where cached responses are stored."
+    )
+
     @model_validator(mode="after")
     def _check_year_range(self) -> Self:
         if self.corpus_year_start > self.corpus_year_end:

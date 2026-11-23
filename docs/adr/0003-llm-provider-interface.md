@@ -36,3 +36,17 @@ The interface covers:
 - Switching providers is one setting, which makes a **hosted vs local comparison** on the same eval set straightforward (#32). That comparison is groundwork for later research on privacy and cost trade-offs in retrieval-augmented generation.
 - Prompts must work acceptably on both a strong hosted model and a smaller local one. Prompt changes are checked on both in the eval harness.
 - The cache makes CI deterministic and free, but cached responses can go stale when prompts change. The cache key includes a hash of the prompt template, so any prompt change forces fresh responses.
+
+## Implementation notes (#17, 2026-11-23)
+
+- **Package:** `themis.llm`.
+  - `LLMProvider` has `complete` and `stream`. `structured()` asks for JSON matching a pydantic model and retries once with the validation error.
+  - Every call returns a `Completion` with tokens, US-dollar cost and latency.
+- **Wrappers** stack as `Recording(Caching(Retrying(core)))`:
+  - **Retries** cover timeouts, 429 and 5xx with exponential backoff and jitter. A stream is retried only before its first chunk.
+  - **The cache** has three modes: `off`, `read-write`, and `replay`. Replay fails on a miss, so CI never calls a model.
+  - **Usage recording** writes every call, failures and cache hits included, with its purpose (`route`, `grade`, `draft`, …) to the `llm_calls` table (migration 0009).
+- **No framework dependency for the providers.** The local provider is a thin `httpx` client for Ollama's `/api/chat`, with JSON-schema `format` for structured output. This proved simpler than wrapping a framework's model classes. LangGraph (#18) calls these providers directly.
+- **The cache key is the full request**: provider, model, the exact messages and the parameters. So any change to a rendered prompt is a new key; no separate template hash is needed.
+- **The hosted vendor isn't chosen yet.** `THEMIS_LLM_PROVIDER=hosted` raises a clear error until one is added: one class with the same two methods, plus its prices in `Prices`.
+- **Default local model:** `qwen2.5:3b`. It is small enough to run next to the Docker stack on a 15 GB laptop, and it is the weak end of the #32 comparison. `fake` is a third provider setting that scripts replies, for tests and for running the agent with no model.

@@ -70,6 +70,16 @@ One command runs every stage in order: metadata → text (downloads ~3.8 GB for 
 
 Every stage is idempotent: a re-run writes only what changed (text extraction skips any PDF whose hash and extractor version are unchanged; embeddings skip texts already embedded), so after a failure you just run it again. Every run records which source files and ETags it read. See [`docs/data.md`](docs/data.md) for the corpus, its quirks and measured timings.
 
+### Language model
+
+Answers (M3) go through one interface, chosen with `THEMIS_LLM_PROVIDER` (ADR-0003):
+
+- **`local`** (default): [Ollama](https://ollama.com) on this machine, e.g. `ollama pull qwen2.5:3b`. Nothing leaves the machine and calls cost nothing.
+- **`hosted`**: a paid API. The vendor isn't chosen yet.
+- **`fake`**: scripted replies, for tests and for running without a model.
+
+Every call is logged to the `llm_calls` table with its purpose, tokens, cost and latency. `THEMIS_LLM_CACHE=read-write` reuses earlier replies. `replay` never calls a model, which is what CI uses.
+
 ### Searching
 
 ```bash
