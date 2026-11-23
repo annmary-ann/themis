@@ -87,7 +87,11 @@ class Settings(BaseSettings):
         "cross_encoder.MODELS, ADR-0012).",
     )
     rerank_depth: int = Field(
-        default=50, ge=1, le=200, description="How many fused candidates the reranker reads."
+        default=20,
+        ge=1,
+        le=200,
+        description="How many fused candidates the reranker reads (20: the most the CPU "
+        "reranker scores within the default budget; the retrieval eval, #16).",
     )
     rerank_max_tokens: int = Field(
         default=256,

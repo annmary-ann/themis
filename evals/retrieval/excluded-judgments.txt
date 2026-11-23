@@ -1,0 +1,15 @@
+# 2022 judgments left out of the retrieval eval: they still have a paragraph over 10,000
+# words, so #51 will re-split them and their paragraph keys would change.
+2022_10_660_826
+2022_10_827_902
+2022_11_539_584
+2022_12_1035_1112
+2022_12_391_481
+2022_1_28_104
+2022_12_873_936
+2022_14_1_409
+2022_19_1226_1354
+2022_3_190_249
+2022_5_162_231
+2022_6_1_381
+2022_6_382_726

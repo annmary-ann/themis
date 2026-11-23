@@ -1,6 +1,6 @@
 # ADR-0002: Hybrid retrieval with rank fusion and a reranker
 
-- **Status:** Accepted (default strategy confirmed by the retrieval eval in #16)
+- **Status:** Accepted. The retrieval eval (#16, [results](../results.md)) confirmed hybrid + rerank as the default; vector alone is statistically tied at 1/30 of the latency on CPU.
 - **Date:** 2026-11-19
 
 ## Context

@@ -166,7 +166,7 @@ Hardening (#21): API keys, per-key rate limits, request size limits, timeouts an
 
 Quality is measured, not asserted:
 
-- **Retrieval eval (#16):** 50 queries with hand-picked gold paragraphs. Metrics: recall@5, recall@20, MRR, nDCG@10, latency.
+- **Retrieval eval (#16):** 50 questions (25 known-item, 25 topic) with graded gold paragraphs pooled from every strategy. Metrics: recall@5/10/20, MRR, nDCG@10, latency, with paired bootstrap intervals. Results and the default-strategy decision: [results.md](results.md).
 - **Answer eval (#23, #24):** 100 questions with reference answers and gold paragraphs, including 15 the corpus cannot answer. Metrics: citation precision and recall, groundedness, correct-abstention rate, answer quality, latency and cost per question, reported **per audience** and **per provider**.
 - **CI gate (#25):** a 20-question smoke eval on every PR using cached model responses. A PR that weakens verification fails the build.
 
@@ -183,7 +183,7 @@ Tentative until the baselines in #16 and #24 exist; the README will report measu
 | Fabricated citations reaching the user (answer eval) | **0** |
 | Citation precision after verification | ≥ 0.95 |
 | Correct abstention on unanswerable questions | ≥ 0.80 |
-| Retrieval recall@20 (default strategy) | ≥ 0.80 |
+| Retrieval recall@20 (default strategy) | ≥ 0.80 (0.804 for hybrid-rerank, [#16](results.md), grades not yet reviewed) |
 | `/search` latency p95 (local stack) | < 300 ms |
 
 ## 6. Risks
