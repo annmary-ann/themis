@@ -89,10 +89,10 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument(
         "--strategy",
         choices=SEARCH_STRATEGIES,
-        default="fulltext",
-        help="fulltext (default until the retrieval eval, #16, picks one), vector, hybrid "
-        "(both, fused by rank), or hybrid-rerank (hybrid reordered by a cross-encoder). "
-        "Vector search only finds embedded years.",
+        default="hybrid-rerank",
+        help="hybrid-rerank (default, chosen by the retrieval eval in #16: hybrid reordered "
+        "by a cross-encoder), vector (nearly as good and ~40x faster), hybrid (both, fused "
+        "by rank) or fulltext. Vector search only finds embedded years.",
     )
     search.add_argument("--limit", type=int, default=10)
     return parser

@@ -76,15 +76,24 @@ Every stage is idempotent: a re-run writes only what changed (text extraction sk
 uv run poe cli search 'bail for an undertrial held for years without trial'
 uv run poe cli search '"anticipatory bail" custodial interrogation' --years 2018-2024
 uv run poe cli search 'quashing FIR settlement' --statute crpc --section 482 --judge "INDIRA BANERJEE"
-uv run poe cli search 'can the police arrest someone without a warrant' --strategy hybrid-rerank
+uv run poe cli search 'can the police arrest someone without a warrant' --strategy vector
 ```
 
-Three strategies, all with the same filters:
+Four strategies, all with the same filters:
 
-- `--strategy fulltext` (the default until the retrieval eval in #16 picks one). Quoted phrases must appear as written, and a paragraph must contain all of a query's other terms, relaxing to at least half when that finds too little.
-- `--strategy vector` finds paraphrases with the embedding model. It only covers years that have been embedded.
-- `--strategy hybrid` runs both and merges them by reciprocal rank fusion, showing each hit's rank in each list.
-- `--strategy hybrid-rerank` has a local cross-encoder reread the top 50 fused results and reorder them, within a latency budget (`THEMIS_RERANK_BUDGET_MS`, default 1.5 s; see [ADR-0012](docs/adr/0012-cross-encoder-reranking.md)). Plain `hybrid` is the off switch.
+- `--strategy hybrid-rerank` (the default) runs full-text and vector search, merges them by reciprocal rank fusion, and has a local cross-encoder reread the top 20 and reorder them, within a latency budget (`THEMIS_RERANK_BUDGET_MS`, default 1.5 s; see [ADR-0012](docs/adr/0012-cross-encoder-reranking.md)).
+- `--strategy vector` finds paraphrases with the embedding model. It is nearly as good and about 30x faster, but only covers years that have been embedded.
+- `--strategy hybrid` is the same fusion without reranking.
+- `--strategy fulltext`: quoted phrases must appear as written, and a paragraph must contain all of a query's other terms, relaxing to at least half when that finds too little.
+
+**How they compare** (retrieval eval, #16: 50 questions over 2022, grades drafted by Claude and not yet reviewed by a person; details and caveats in [docs/results.md](docs/results.md)):
+
+| Strategy | Recall@10 | Recall@20 | MRR | nDCG@10 | p50 |
+|---|---|---|---|---|---|
+| fulltext | 0.319 | 0.512 | 0.629 | 0.365 | 287 ms |
+| vector | 0.588 | 0.766 | 0.953 | 0.713 | 43 ms |
+| hybrid | 0.545 | 0.803 | 0.899 | 0.661 | 382 ms |
+| **hybrid-rerank** | 0.580 | 0.804 | 0.957 | 0.729 | 1.39 s |
 
 `uv run poe bench-search [--strategy vector|hybrid|hybrid-rerank]` measures latency over the loaded corpus. p95 over 2015-2024: full-text 17 ms, vector 45 ms, hybrid 86 ms, hybrid-rerank 1.52 s (laptop CPU).
 

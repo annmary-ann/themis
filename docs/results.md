@@ -1,0 +1,68 @@
+# Results
+
+Measured numbers, with how they were produced. Each section names the command that reproduces it.
+
+## Retrieval (#16)
+
+**Question:** which search strategy finds the paragraphs that answer a legal question, and at what cost?
+
+### The test set
+
+50 questions over the 2022 judgments (the year with embeddings), in [`evals/retrieval/`](../evals/retrieval/README.md):
+
+- **25 known-item questions.** 25 paragraphs were drawn at random (seeded, one per judgment, 80-600 words), and a question was written for each without reusing its distinctive words. The seed paragraph is gold before any search runs, so these also catch paragraphs that no strategy finds.
+- **25 topic questions** on common legal subjects (arrest, anticipatory bail, res judicata, s.138 NI Act, default bail, …), graded only from what the strategies retrieved.
+- **Audiences** (ADR-0005): 18 general, 14 student, 18 practitioner.
+- **Grades:** 2 = answers the question, 1 = helps answer it (the law involved, the argument, the facts in issue), 0 = doesn't. Unjudged paragraphs count as 0.
+- **Pooling:** the top 10 of every strategy, including reranking with and without its time budget, were graded: 1,129 paragraphs, 634 relevant.
+- **Excluded:** the 13 judgments from 2022 that still have a paragraph over 10,000 words are left out, because #51 will re-split them and change their keys.
+
+**Who graded:** Claude drafted the questions and every grade, with a one-line reason each. **These grades have not yet been reviewed by a person** (`reviewed: false` in `judgments.jsonl`; the eval prints how many have been). Read the numbers as a well-documented first pass, not as an independent benchmark.
+
+### Results
+
+`uv run poe eval-retrieval` (2022 corpus, top 20 per question, laptop CPU, default settings):
+
+| Strategy | Recall@5 | Recall@10 | Recall@20 | MRR | nDCG@10 | Judged@20 | p50 | p95 |
+|---|---|---|---|---|---|---|---|---|
+| fulltext | 0.169 | 0.319 | 0.512 | 0.629 | 0.365 | 0.68 | 287 ms | 594 ms |
+| vector | 0.342 | 0.588 | 0.766 | 0.953 | 0.713 | 0.69 | 43 ms | 77 ms |
+| hybrid | 0.328 | 0.545 | 0.803 | 0.899 | 0.661 | 0.84 | 382 ms | 863 ms |
+| **hybrid-rerank** (default) | **0.359** | 0.580 | **0.804** | **0.957** | **0.729** | 0.84 | 1.39 s | 1.57 s |
+| hybrid-rerank, no time budget | 0.385 | 0.638 | 0.828 | 0.950 | 0.778 | 0.71 | 5.3 s | 9.6 s |
+
+Differences from hybrid-rerank over the same 50 questions (mean, 95% paired bootstrap interval; an interval that contains 0 is not a reliable difference):
+
+| Strategy | nDCG@10 | Recall@10 | MRR |
+|---|---|---|---|
+| fulltext | -0.364 [-0.432, -0.299] | -0.262 [-0.320, -0.207] | -0.328 [-0.432, -0.226] |
+| vector | -0.016 [-0.057, +0.026] | +0.008 [-0.034, +0.047] | -0.004 [-0.011, +0.000] |
+| hybrid | -0.068 [-0.102, -0.034] | -0.035 [-0.058, -0.015] | -0.058 [-0.103, -0.020] |
+| hybrid-rerank, no budget (separate run, vs vector) | +0.065 [+0.020, +0.110] | +0.050 [+0.004, +0.102] | -0.003 [-0.030, +0.021] |
+
+By audience (nDCG@10): hybrid-rerank 0.718 general / 0.803 student / 0.683 practitioner; vector 0.702 / 0.737 / 0.704. The full tables by kind and audience are printed by the eval.
+
+### What the numbers say
+
+1. **Full-text alone is far behind** on every measure, for every audience. Plain-language questions rarely share words with the judgment that answers them. It stays in the system as the exact-term leg of hybrid search, and for years without embeddings.
+2. **Vector search is the bargain.** Its first relevant result is almost always at rank 1 (MRR 0.95), and it takes 43 ms.
+3. **Fusing full-text into vector hurts the top of the list** (hybrid's nDCG@10 is 0.05 below vector's) and helps only deeper down (Recall@20). Reranking recovers the top.
+4. **The reranker is good, but the CPU budget holds it back.** With no time limit, reranking is clearly the best (nDCG@10 0.778, significantly above vector). Inside the 1.5 s budget it scores only part of its candidates, and the gain over vector shrinks to within noise. Reranking 20 candidates instead of 50 fits the budget better at no measurable loss, so the default depth is now 20. Because the budget cuts by time, reranked results vary slightly from run to run: two runs of the same settings gave nDCG@10 0.748 and 0.729.
+5. **Pooling matters.** A first comparison made the unbudgeted reranker look worse than vector (0.682 vs 0.744). That was an artefact: its results came from a list that hadn't been pooled, and unjudged paragraphs count as misses. After its top 10 were graded too, it came out best. Judged@20 shows how much each score rests on graded paragraphs. Recall@20 is the least reliable column, because only each strategy's top 10 was pooled.
+
+### Decision
+
+**Default: `hybrid-rerank`**, rerank depth 20, 1.5 s budget.
+
+- **Best numbers:** it has the best point estimates on the fully graded measures and meets the Recall@20 ≥ 0.80 target in [architecture.md](architecture.md).
+- **Works for every year:** it covers years that have no embeddings yet (only 2022 has them; vector search finds nothing elsewhere).
+- **Fits the answer path:** the answer pipeline (M3) spends seconds on the LLM anyway, so 1.4 s of retrieval fits.
+- **`vector` is the fast alternative.** It is statistically tied at 1/30 of the latency, for search-as-you-type or once the whole decade is embedded.
+- **The reranker has headroom:** a GPU, a faster CPU or a hosted reranker behind the same interface (ADR-0012) would deliver the unbudgeted quality.
+
+### Limits
+
+- **Small and unreviewed.** 50 questions; differences under about 0.04 nDCG@10 are within noise. The grades are Claude's until reviewed.
+- **Only 2022:** the decade isn't embedded yet, so this says nothing about cross-year search.
+- **Pool depth 10:** Recall@20 is understated for strategies whose ranks 11-20 weren't pooled (see Judged@20).
+- **Same author for questions and grades:** the 25 known-item seeds limit this, since their gold was fixed before any search.

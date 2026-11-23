@@ -1,0 +1,50 @@
+{"id": "k01", "query": "Can a drug company deduct the cost of freebies given to doctors as a business expense?", "audience": "general", "kind": "known-item", "seed": {"source_path": "2022_2_126_154", "ordinal": 26}}
+{"id": "k02", "query": "Is it unlawful for a father to keep the children with him in India after a holiday the mother agreed to?", "audience": "general", "kind": "known-item", "seed": {"source_path": "2022_5_232_290", "ordinal": 56}}
+{"id": "k03", "query": "Does the bar on suits against the company continue once a liquidation order is passed under the insolvency code?", "audience": "student", "kind": "known-item", "seed": {"source_path": "2022_12_641_666", "ordinal": 41}}
+{"id": "k04", "query": "argument that VAT and service tax are mutually exclusive for software sold on a CD", "audience": "practitioner", "kind": "known-item", "seed": {"source_path": "2022_17_930_970", "ordinal": 30}}
+{"id": "k05", "query": "Why is post-award interest granted in arbitration and what limits the arbitrator's discretion?", "audience": "student", "kind": "known-item", "seed": {"source_path": "2022_9_819_835", "ordinal": 26}}
+{"id": "k06", "query": "Section 482 petition against cognizance of misappropriation of food corporation stock from a godown in Bihar", "audience": "practitioner", "kind": "known-item", "seed": {"source_path": "2022_15_692_729", "ordinal": 9}}
+{"id": "k07", "query": "Committee of administrators running the football federation: honorarium, expenses and operation of accounts until elections", "audience": "general", "kind": "known-item", "seed": {"source_path": "2022_4_768_772", "ordinal": 13}}
+{"id": "k08", "query": "Does demolition of a dangerous building by the municipal corporation take away the flat owners' rights?", "audience": "general", "kind": "known-item", "seed": {"source_path": "2022_16_200_211", "ordinal": 29}}
+{"id": "k09", "query": "insider trading appeal: relatives found not to be connected persons, no presumption under Regulation 3 of PIT Regulations", "audience": "practitioner", "kind": "known-item", "seed": {"source_path": "2022_4_888_925", "ordinal": 14}}
+{"id": "k10", "query": "Does the District Magistrate decide a tenant's rights when taking possession of secured assets under SARFAESI?", "audience": "practitioner", "kind": "known-item", "seed": {"source_path": "2022_13_437_450", "ordinal": 13}}
+{"id": "k11", "query": "contempt petition by an award creditor for wilful disobedience of orders passed in a special leave petition", "audience": "practitioner", "kind": "known-item", "seed": {"source_path": "2022_3_1148_1172", "ordinal": 8}}
+{"id": "k12", "query": "Which High Court hears an income tax appeal against a tribunal bench that covers more than one state?", "audience": "student", "kind": "known-item", "seed": {"source_path": "2022_17_1058_1078", "ordinal": 18}}
+{"id": "k13", "query": "Does a victim have the right to be heard before the trial starts, and is a victim the same as the informant?", "audience": "general", "kind": "known-item", "seed": {"source_path": "2022_4_536_555", "ordinal": 29}}
+{"id": "k14", "query": "Can a subsequent purchaser claim that the land acquisition lapsed under Section 24(2) of the 2013 Act?", "audience": "practitioner", "kind": "known-item", "seed": {"source_path": "2022_17_829_834", "ordinal": 4}}
+{"id": "k15", "query": "Can earlier chargesheets alone make out the offence of organised crime under the Gujarat anti-terrorism law?", "audience": "student", "kind": "known-item", "seed": {"source_path": "2022_17_765_801", "ordinal": 24}}
+{"id": "k16", "query": "auction purchasers' objection that the full amount in the sale proclamation was not deposited, Rule 60", "audience": "practitioner", "kind": "known-item", "seed": {"source_path": "2022_6_930_947", "ordinal": 38}}
+{"id": "k17", "query": "yoga instructor's complaint that the vice-chancellor touched her inappropriately and the police did nothing", "audience": "general", "kind": "known-item", "seed": {"source_path": "2022_18_163_179", "ordinal": 6}}
+{"id": "k18", "query": "Is excise duty payable on destroyed liquor when the distiller was compensated by its insurer?", "audience": "practitioner", "kind": "known-item", "seed": {"source_path": "2022_3_899_961", "ordinal": 45}}
+{"id": "k19", "query": "appeal against winding up of a company under Section 271(c) of the Companies Act 2013", "audience": "student", "kind": "known-item", "seed": {"source_path": "2022_11_291_368", "ordinal": 15}}
+{"id": "k20", "query": "employee appointed as a refuelling helper on the strength of a school leaving certificate", "audience": "general", "kind": "known-item", "seed": {"source_path": "2022_5_678_691", "ordinal": 7}}
+{"id": "k21", "query": "From which date do MACP financial upgradation benefits apply, 1 January 2006 or September 2008?", "audience": "practitioner", "kind": "known-item", "seed": {"source_path": "2022_4_480_501", "ordinal": 31}}
+{"id": "k22", "query": "post-mortem findings on time since death and cause of death of the child victim", "audience": "student", "kind": "known-item", "seed": {"source_path": "2022_2_13_101", "ordinal": 38}}
+{"id": "k23", "query": "medical negligence: bowel perforation after laparoscopic surgery and the consumer commission ignoring the medical council's report", "audience": "general", "kind": "known-item", "seed": {"source_path": "2022_4_209_224", "ordinal": 32}}
+{"id": "k24", "query": "land transferred during the suspect period after the Section 4 notification: are later purchasers entitled to relief?", "audience": "practitioner", "kind": "known-item", "seed": {"source_path": "2022_13_711_775", "ordinal": 109}}
+{"id": "k25", "query": "Can a woman who learns she is pregnant late because of a lockdown or disaster terminate the pregnancy after 20 weeks?", "audience": "general", "kind": "known-item", "seed": {"source_path": "2022_7_686_754", "ordinal": 98}}
+{"id": "t01", "query": "Can the police arrest someone without a warrant?", "audience": "general", "kind": "topic"}
+{"id": "t02", "query": "Can I get anticipatory bail if I fear I will be arrested?", "audience": "general", "kind": "topic"}
+{"id": "t03", "query": "Can an unmarried woman have an abortion?", "audience": "general", "kind": "topic"}
+{"id": "t04", "query": "What compensation does the government have to pay when it acquires my land?", "audience": "general", "kind": "topic"}
+{"id": "t05", "query": "Can a daughter inherit her father's property if he died without a will?", "audience": "general", "kind": "topic"}
+{"id": "t06", "query": "My employer dismissed me without holding an inquiry. Is that allowed?", "audience": "general", "kind": "topic"}
+{"id": "t07", "query": "Can a cheque bounce case be closed if the money is paid?", "audience": "general", "kind": "topic"}
+{"id": "t08", "query": "Can someone be convicted only on a dying declaration?", "audience": "general", "kind": "topic"}
+{"id": "t09", "query": "Can a landlord evict a tenant because he needs the house for himself?", "audience": "general", "kind": "topic"}
+{"id": "t10", "query": "res judicata bar on raising the same issue again", "audience": "student", "kind": "topic"}
+{"id": "t11", "query": "principles of natural justice: audi alteram partem in administrative decisions", "audience": "student", "kind": "topic"}
+{"id": "t12", "query": "conviction on circumstantial evidence: the chain must be complete", "audience": "student", "kind": "topic"}
+{"id": "t13", "query": "difference between murder under Section 302 and culpable homicide under Section 304 IPC", "audience": "student", "kind": "topic"}
+{"id": "t14", "query": "promissory estoppel against the government", "audience": "student", "kind": "topic"}
+{"id": "t15", "query": "condonation of delay: what counts as sufficient cause", "audience": "student", "kind": "topic"}
+{"id": "t16", "query": "common intention under Section 34 IPC", "audience": "student", "kind": "topic"}
+{"id": "t17", "query": "reservation in promotion and quantifiable data on inadequate representation", "audience": "student", "kind": "topic"}
+{"id": "t18", "query": "scope of examination by the court when appointing an arbitrator under Section 11(6)", "audience": "practitioner", "kind": "topic"}
+{"id": "t19", "query": "admission of a Section 7 IBC application: existence of financial debt and default", "audience": "practitioner", "kind": "topic"}
+{"id": "t20", "query": "vicarious liability of directors under Section 141 of the Negotiable Instruments Act", "audience": "practitioner", "kind": "topic"}
+{"id": "t21", "query": "quashing criminal proceedings under Section 482 CrPC after settlement in non-compoundable offences", "audience": "practitioner", "kind": "topic"}
+{"id": "t22", "query": "setting aside an arbitral award under Section 34 for patent illegality", "audience": "practitioner", "kind": "topic"}
+{"id": "t23", "query": "default bail under Section 167(2) CrPC when the chargesheet is not filed in time", "audience": "practitioner", "kind": "topic"}
+{"id": "t24", "query": "death sentence: mitigating circumstances and the rarest of rare test", "audience": "practitioner", "kind": "topic"}
+{"id": "t25", "query": "delay and laches in filing a writ petition for service benefits", "audience": "practitioner", "kind": "topic"}

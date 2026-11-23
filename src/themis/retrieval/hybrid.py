@@ -19,7 +19,8 @@ from sqlalchemy import Connection
 from themis.retrieval.base import NO_FILTERS, Hit, Retriever, SearchFilters
 
 RRF_K = 60
-# Each strategy contributes this many candidates; the reranker (#15) reads the top 50.
+# Each strategy contributes this many candidates; the reranker (#15) reads the top
+# THEMIS_RERANK_DEPTH of the fused list (20 by default, #16).
 DEPTH = 50
 
 

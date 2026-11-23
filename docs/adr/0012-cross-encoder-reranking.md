@@ -50,3 +50,9 @@ Padding, not model size, was the biggest cost: a batch is padded to its longest 
 - On the arrest question, reranking dropped the closing-paragraph noise: all of its top 5 are about arrest powers, pulled up from fused ranks 1, 10, 11, 9 and 19.
 - Hits carry `base_rank`, and `reranked: false` when the budget cut them off, so the eval can report how often the budget bites.
 - The quality effect (recall@k, MRR, nDCG of hybrid vs hybrid-rerank) is measured on the labelled set in #16, which also confirms or replaces the model, depth and token limit.
+- **Update (#16):**
+  - Reranking lifts nDCG@10 from 0.661 (hybrid) to 0.729, a significant gain.
+  - Without a time limit it reaches 0.778, the best of all strategies. Inside the 1.5 s budget it scores only part of its candidates, which leaves it statistically tied with plain vector search.
+  - Depth 20 fits the budget better than 50 at no measurable loss, so the default depth is now 20.
+  - Because the budget cuts by time, results vary slightly between runs (nDCG@10 ±0.02).
+  - See [results](../results.md).
