@@ -127,6 +127,43 @@ flowchart TD
     CHECK -- no --> ABSTAIN([Decline: explain what<br/>was searched and found])
 ```
 
+**As built (#18).** The graph below is exported from the code by `scripts/export_agent_graph.py` (a test keeps it in sync). It covers classify → rewrite → retrieve → grade → draft, with one retry and a decline path. Verification (#19) slots in between draft and the end.
+
+- **Retry rule:** a retry happens when fewer than 2 relevant paragraphs are found. It declines only if none are found after the retry.
+- **Sources:** the draft sees its sources as S1, S2, …, never database ids. Any citation to a source it wasn't given is removed. That is the deterministic half of ADR-0004's existence check.
+
+<!-- agent-graph:start -->
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	classify(classify)
+	rewrite(rewrite)
+	retrieve(retrieve)
+	grade(grade)
+	draft(draft)
+	decline(decline)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> classify;
+	classify -.-> decline;
+	classify -.-> rewrite;
+	grade -.-> decline;
+	grade -.-> draft;
+	grade -.-> rewrite;
+	retrieve --> grade;
+	rewrite --> retrieve;
+	decline --> __end__;
+	draft --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+```
+<!-- agent-graph:end -->
+
 The retry loop is bounded (one rewrite) so latency stays predictable. **Declining to answer is a normal, designed outcome**, not an error: an honest "the corpus doesn't settle this" is better than a confident guess.
 
 ### 4.5 Citation verification
