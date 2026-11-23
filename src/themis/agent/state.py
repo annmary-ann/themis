@@ -1,0 +1,54 @@
+"""What flows through the agent graph (#18): typed state, passages and the final result."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Literal, TypedDict
+
+from themis.retrieval.base import SearchFilters
+
+Audience = Literal["general", "student", "practitioner"]
+
+
+@dataclass(frozen=True, slots=True)
+class Passage:
+    """A retrieved paragraph as the agent sees it."""
+
+    paragraph_id: int
+    anchor: str  # "[A v. B, 2022 INSC 300, para 12]"
+    text: str
+
+
+# (query, filters, limit) -> passages, best first. Wraps a Retriever and the database.
+Search = Callable[[str, SearchFilters, int], Sequence[Passage]]
+
+
+@dataclass(frozen=True, slots=True)
+class Citation:
+    label: str  # "S3", as the draft cites it
+    paragraph_id: int
+    anchor: str
+
+
+@dataclass(slots=True)
+class AgentResult:
+    status: Literal["answered", "declined"]
+    text: str
+    citations: list[Citation] = field(default_factory=list)
+    queries: list[str] = field(default_factory=list)  # every search query tried
+    reason: str = ""  # why it declined, or notes (e.g. citations removed)
+
+
+class AgentState(TypedDict, total=False):
+    question: str
+    audience: Audience
+    in_scope: bool
+    scope_reason: str
+    filters: SearchFilters
+    queries: list[str]  # queries for the current attempt
+    tried: list[str]  # all queries tried so far
+    attempt: int
+    candidates: list[Passage]
+    relevant: list[Passage]
+    result: AgentResult

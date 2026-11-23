@@ -78,6 +78,14 @@ Answers (M3) go through one interface, chosen with `THEMIS_LLM_PROVIDER` (ADR-00
 - **`hosted`**: a paid API. The vendor isn't chosen yet.
 - **`fake`**: scripted replies, for tests and for running without a model.
 
+Ask a question (the agent, #18): it classifies the question, writes search queries, retrieves and grades paragraphs (retrying once with new queries if too little is relevant), then drafts an answer that cites them, or declines:
+
+```bash
+uv run poe cli ask 'Can an undertrial get bail after years in jail?' --audience student
+```
+
+The agent needs `langgraph`, which some locked-down Windows machines can't load (a blocked DLL). There, `uv run poe test-docker` runs the unit tests in Linux, as CI does.
+
 Every call is logged to the `llm_calls` table with its purpose, tokens, cost and latency. `THEMIS_LLM_CACHE=read-write` reuses earlier replies. `replay` never calls a model, which is what CI uses.
 
 ### Searching

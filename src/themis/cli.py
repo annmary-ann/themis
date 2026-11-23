@@ -53,6 +53,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"themis {__version__}")
     commands = parser.add_subparsers(dest="command")
 
+    ask = commands.add_parser(
+        "ask",
+        help="Answer a legal question from the judgments, with citations (the agent, #18)",
+        description="Uses THEMIS_LLM_PROVIDER (local Ollama by default). Every model call "
+        "is logged to the llm_calls table.",
+    )
+    ask.add_argument("question")
+    ask.add_argument(
+        "--audience", choices=["general", "student", "practitioner"], default="general"
+    )
+    ask.add_argument("--strategy", choices=SEARCH_STRATEGIES, default="hybrid-rerank")
+
     ingest = commands.add_parser(
         "ingest",
         help="Build the corpus: every stage in order, or one stage",
@@ -154,6 +166,47 @@ def _search(args: argparse.Namespace) -> int:
     return 0
 
 
+def _ask(args: argparse.Namespace) -> int:
+    # Imported here: langgraph is heavy, and other commands don't need it.
+    from themis.agent.graph import Agent
+    from themis.agent.search import DatabaseSearch
+    from themis.db import make_engine
+    from themis.llm.factory import build_llm
+    from themis.llm.usage import DatabaseRecorder
+    from themis.llm.wrappers import CallRecord, MemoryRecorder
+    from themis.retrieval.strategies import build_retriever
+
+    settings = get_settings()
+    engine = make_engine(settings)
+    totals = MemoryRecorder()
+    stored = DatabaseRecorder(engine)
+
+    class Both:
+        def record(self, call: CallRecord) -> None:
+            totals.record(call)
+            stored.record(call)
+
+    agent = Agent(
+        build_llm(settings, Both()),
+        DatabaseSearch(engine, build_retriever(args.strategy, settings)),
+    )
+    result = agent.ask(args.question, args.audience)
+    print(result.text)
+    if result.citations:
+        print("\nSources:")
+        for citation in result.citations:
+            print(f"  [{citation.label}] {citation.anchor}")
+    tokens_in, tokens_out = totals.tokens
+    print(
+        f"{result.status}; {len(totals.calls)} model calls, {tokens_in}+{tokens_out} tokens, "
+        f"${totals.cost_usd:.4f}; searched: {'; '.join(result.queries) or '-'}",
+        file=sys.stderr,
+    )
+    if result.reason:
+        print(f"note: {result.reason}", file=sys.stderr)
+    return 0
+
+
 def _ingest(stage_names: list[str], years: list[int] | None) -> int:
     # Imported here so `themis --version` doesn't need the database driver.
     from themis.ingest.pipeline import build_stages, run_pipeline, write_report
@@ -175,6 +228,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "search":
         return _search(args)
+    if args.command == "ask":
+        return _ask(args)
     if args.command == "ingest":
         if args.stage:
             return _ingest([args.stage], args.years or args.pipeline_years)
