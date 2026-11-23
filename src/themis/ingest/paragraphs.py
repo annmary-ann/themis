@@ -15,6 +15,9 @@ Numbering styles seen in the corpus, all handled:
 
 Judgments also quote numbered paragraphs from other documents, whose numbers run on
 their own. See ``_follow`` for how the judgment's own sequence is told apart.
+
+A judgment can hold several opinions (a concurrence, a dissent, an "Order of the
+Court"), each numbered from 1. See ``find_opinions`` for how they are found (ADR-0013).
 """
 
 from __future__ import annotations
@@ -24,12 +27,14 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Literal
 
-SPLITTER_VERSION = "1"
+SPLITTER_VERSION = "2"
 
 Kind = Literal["preamble", "numbered", "unnumbered"]
 
 # Single letters A-H on their own line: the report's margin line markers.
 _MARGIN_LETTER = re.compile(r"^[A-H]$")
+# A margin letter that OCR glued to the start of a paragraph: "B 62. The appellant ..."
+_MARGIN_PREFIX = re.compile(r"^[A-H]\s+(?=\(?\d{1,3}[.)]\s)")
 # "970 SUPREME COURT REPORTS [2022] 2 S.C.R." and "[2022] 2 S.C.R. 969 969".
 _REPORT_HEADER = re.compile(
     r"^(?:\d+\s+)?SUPREME\s+COURT\s+REPORTS\b.*$|^\[\d{4}\]\s+.*S\.\s?C\.\s?R\.(?:\s+\d+){0,2}$",
@@ -68,6 +73,37 @@ _BODY_INTRO = re.compile(
 )
 # The authoring judge on their own line after that: "V. RAMASUBRAMANIAN, J.", "N.V. RAMANA, CJI."
 _JUDGE_LINE = re.compile(r"^[A-Z][A-Z .,'-]{2,80},\s*(?:J|CJI|C\.\s?J\.?)\.?$")
+# An opinion's author line, tolerating OCR noise: "INDU MALHOTRA, J.", "R. F. NARIMAN, .J.",
+# "KURIAN,· J.:", "[A. K. SIKRI, J.]", "DR. D. Y. CHANDRACHUD, J.", "R. F. NARIMAN, J.
+# (Concurring)". Names are in capitals, which running text never uses for judges.
+_AUTHOR_NAME = r"(?:DR\.\s*)?[A-Z][A-Z.'’·\- ]{1,60}?"  # noqa: RUF001
+_AUTHOR_TITLE = r",\s*[.·]?\s*(?P<title>J|CJI|C\.\s?J)\s*\.?"
+_AUTHOR_LINE = re.compile(
+    # A margin letter or "Per" can stick to the front: "G AMITAVA ROY, J.", "Per S. A. BOBDE, J."
+    r"^\[?\s*(?:[A-H]\s+|PER\s+|Per\s*)?(?P<name>"
+    + _AUTHOR_NAME
+    + r")\s*"
+    + _AUTHOR_TITLE
+    + r"\s*[:\]]?\s*"
+    r"(?:\((?i:concurring|dissenting|partly[a-z ]*|majority)\))?\s*$"
+)
+# The same name opening a line of text: "R. F. NARIMAN, J. Having perused ..." or
+# "DR. D. Y. CHANDRACHUD, J. 1. While setting down ...". Split into two lines.
+_AUTHOR_PREFIX = re.compile(
+    r"^(?P<author>" + _AUTHOR_NAME + r",\s*(?:J|CJI)\.(?:\s*\((?i:concurring|dissenting)\))?)"
+    r"\s+(?P<rest>[A-Z0-9“\"].*)$"
+)
+# Newer judgments (2022 on) give the author in mixed case on a line of its own:
+# "J.B. Pardiwala, J.", "Dr Dhananjaya Y Chandrachud, CJI". Whole lines only, since running
+# text mentions judges this way all the time ("as Bhagwati, J. observed").
+_AUTHOR_LINE_MIXED = re.compile(
+    r"^(?P<name>(?:Dr\.?\s*)?(?:[A-Z]\.?\s?){0,4}[A-Z][a-z]+"
+    r"(?:[ -](?:[A-Z]\.?\s?)*[A-Z][a-z]+){0,3})"
+    r"\s*,\s*(?P<title>J|CJI)\.?\s*:?$"
+)
+_ORDER_OF_COURT = re.compile(r"^ORDER\s+OF\s+THE\s+COURT\s*:?$", re.IGNORECASE)
+# Appended material ends the paragraph it would otherwise be glued to.
+_ANNEXURE = re.compile(r"^(?:ANNEXURES?|APPENDIX|APPENDICES)\b[^a-z]{0,30}$")
 
 # Lines repeated on at least this share of pages (and 3+ pages) are running titles.
 REPEATED_LINE_SHARE = 0.25
@@ -81,6 +117,15 @@ RESUME_RUN = 3
 # Before accepting a skip in numbering, look this many candidates ahead for the exact
 # expected number (a quoted "8." often sits just before the real "7.").
 LOOKAHEAD = 3
+# A new opinion's "1." must come within this many lines of its author line (room for a
+# table of contents, which long opinions have).
+OPINION_WINDOW = 80
+# A new opinion needs this many numbered paragraphs. Fewer is usually a numbered list a
+# judge quotes right after their own name appears in a running header. (An "Order of the
+# Court" is short by nature and only needs to be usable.)
+OPINION_MIN_PARAGRAPHS = 5
+# Paragraphs longer than this are reported: almost always a split that went wrong.
+LONG_PARAGRAPH_WORDS = 10_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +145,10 @@ class Paragraph:
     page_end: int
     char_start: int  # offsets into SplitResult.text
     char_end: int
+    opinion: int = 1  # which opinion of the judgment, 1-based
+    # Who wrote it ("R. F. Nariman, J.", "Order of the Court", or "Opinion 2" when no
+    # author line was found). Set only when the judgment has more than one opinion.
+    opinion_label: str | None = None
 
 
 @dataclass(slots=True)
@@ -108,6 +157,7 @@ class SplitResult:
     method: Literal["numbered", "fallback"]
     max_number: int
     warnings: list[str] = field(default_factory=list)
+    opinion_count: int = 1
 
     @property
     def text(self) -> str:
@@ -160,12 +210,25 @@ def _normalise_for_repeat(line: str) -> str:
     return _DIGITS.sub("#", line.casefold()).strip()
 
 
+def _split_author_prefixes(lines: list[Line]) -> list[Line]:
+    """Put an author's name that opens a line of text on its own line."""
+    out: list[Line] = []
+    for line in lines:
+        match = _AUTHOR_PREFIX.match(line.text)
+        if match and not _AUTHOR_LINE.match(line.text):
+            out += [Line(match.group("author"), line.page), Line(match.group("rest"), line.page)]
+        else:
+            out.append(line)
+    return out
+
+
 def clean_pages(text: str) -> list[Line]:
     """Turn raw extracted text (pages joined by form feeds) into clean lines with page numbers."""
     per_page: list[list[str]] = []
     for raw in text.split("\f"):
         lines = [ln.strip() for ln in raw.replace("\r", "").split("\n")]
         lines = [ln for ln in lines if ln and not (_MARGIN_LETTER.match(ln) or _HEADING.match(ln))]
+        lines = [_MARGIN_PREFIX.sub("", ln) for ln in lines]
         per_page.append(_drop_page_furniture(_join_ordinals(lines)))
 
     # Running titles: the same line (ignoring digits) on many pages.
@@ -288,17 +351,154 @@ def choose_sequence(candidates: list[tuple[int, int]]) -> Sequence:
     return best
 
 
-def best_sequence(lines: list[Line], body_start: int = 0) -> tuple[Sequence, list[tuple[int, int]]]:
+def best_sequence(
+    lines: list[Line], body_start: int = 0, end: int | None = None
+) -> tuple[Sequence, list[tuple[int, int]]]:
     """Try each numbering style and keep the one that explains the judgment best.
 
-    Only lines from ``body_start`` on are considered, so a headnote's own numbered
-    holdings can't be mistaken for the judgment's paragraphs.
+    Only lines from ``body_start`` up to ``end`` are considered, so a headnote's own
+    numbered holdings (or another opinion's paragraphs) can't be mistaken for these.
     """
+    stop = len(lines) if end is None else end
     options = []
     for pattern in (_DOT_START, _PAREN_START):
-        candidates = [c for c in paragraph_candidates(lines, pattern) if c[0] >= body_start]
+        candidates = [c for c in paragraph_candidates(lines, pattern) if body_start <= c[0] < stop]
         options.append((choose_sequence(candidates), candidates))
     return max(options, key=lambda option: option[0].score)
+
+
+def _sequence_opening_within(lines: list[Line], begin: int, window: int) -> Sequence:
+    """The best numbering that starts at a "1" within ``window`` lines of ``begin``."""
+    best = Sequence([], [])
+    for pattern in (_DOT_START, _PAREN_START):
+        candidates = [c for c in paragraph_candidates(lines, pattern) if c[0] >= begin]
+        for first, (index, number) in enumerate(candidates):
+            if index > begin + window:
+                break
+            if number == 1:
+                found = _follow(candidates, first)
+                if found.score > best.score:
+                    best = found
+    return best
+
+
+# ---------- opinions ----------
+
+
+@dataclass(frozen=True, slots=True)
+class Opinion:
+    start: int  # first line of the opinion's text (after its author line)
+    end: int  # one past its last line
+    author: str | None
+
+
+def display_author(line: str) -> str | None:
+    """'R. F. NARIMAN, .J.' -> 'R. F. Nariman, J.'; 'ORDER OF THE COURT' -> 'Order of the Court'."""
+    if _ORDER_OF_COURT.match(line):
+        return "Order of the Court"
+    match = _AUTHOR_LINE.match(line) or _AUTHOR_LINE_MIXED.match(line)
+    if not match:
+        return None
+    name = re.sub(r"[·\[\]]", " ", match.group("name"))
+    words = []
+    for word in name.split():
+        initials = re.fullmatch(r"(?:[A-Z]\.)+", word)
+        words.append(word if initials else word.capitalize())
+    title = "J." if match.group("title") == "J" else "CJI"
+    return f"{' '.join(words)}, {title}"
+
+
+def _author_key(author: str | None) -> str:
+    """The surname, to tell one judge's repeated name from a new judge: "Sikri"."""
+    if not author:
+        return ""
+    name = author.rsplit(",", 1)[0].split()
+    return re.sub(r"[^a-z]", "", name[-1].lower()) if name else ""
+
+
+def _numbering_continues(
+    lines: list[Line], before: Sequence, after: int, following: Sequence
+) -> bool:
+    """Whether the previous opinion's numbering carries on after line ``after``.
+
+    When an opinion really ends, its numbers stop. If its next ``RESUME_RUN`` numbers
+    still turn up later, in order, as lines that aren't the new opinion's own paragraphs,
+    the "new opinion" was a quoted list inside the old one. Gaps in the new numbering are
+    normally lost paragraph starts, but a gap that lands exactly on the old opinion's next
+    number ("1. 2. 3." then "5." after paragraph 4) is the old numbering resuming, so
+    only the paragraphs before it count as the new opinion's own.
+    """
+    last = before.starts[-1][1]
+    own: set[int] = set()
+    previous = None
+    for index, number in following.starts:
+        if previous is not None and number != previous + 1 and number == last + 1:
+            break
+        own.add(index)
+        previous = number
+    for pattern in (_DOT_START, _PAREN_START):
+        wanted = last + 1
+        for index, number in paragraph_candidates(lines, pattern):
+            if index > after and index not in own and number == wanted:
+                wanted += 1
+                if wanted > last + RESUME_RUN:
+                    return True
+    return False
+
+
+def find_opinions(lines: list[Line], body_start: int, main_author: str | None) -> list[Opinion]:
+    """Split the body into opinions, each numbered from 1.
+
+    A new opinion starts at an author line ("INDU MALHOTRA, J.", "ORDER OF THE COURT")
+    followed within ``OPINION_WINDOW`` lines by numbering that restarts at 1 and is usable
+    on its own, provided the opinion before it is usable too. A restart without an author
+    line is a quoted list, a statute or a table, and stays where it is. The author is the
+    last author line before the new "1.", so a closing signature ("[A. K. SIKRI, J.]")
+    right before the next judge's name doesn't name the wrong opinion.
+    """
+    starts: list[tuple[int, str | None]] = [(body_start, main_author)]
+    i = body_start
+    while i < len(lines):
+        author = display_author(lines[i].text)
+        if author is None:
+            i += 1
+            continue
+        if _author_key(author) == _author_key(starts[-1][1]):
+            i += 1  # the current opinion's own author again (a running header)
+            continue
+        following = _sequence_opening_within(lines, i + 1, OPINION_WINDOW)
+        enough = (
+            _is_usable(following)
+            if author == "Order of the Court"
+            else len(following.starts) >= OPINION_MIN_PARAGRAPHS
+        )
+        if not enough:
+            if starts[-1][1] is None and lines[i].text.lstrip().startswith("["):
+                # "[A. K. SIKRI, J.]" with no restart after it is a running header: it
+                # names the opinion it sits in, so later copies are skipped as its own.
+                starts[-1] = (starts[-1][0], author)
+            i += 1
+            continue
+        first_line = following.starts[0][0]
+        before, _ = best_sequence(lines, starts[-1][0], i)
+        if not _is_usable(before):
+            # Nothing numbered yet: this names the current opinion rather than ending it.
+            if starts[-1][1] is None:
+                starts[-1] = (starts[-1][0], author)
+            i += 1
+            continue
+        if _numbering_continues(lines, before, first_line, following):
+            i += 1
+            continue
+        named = [display_author(lines[k].text) for k in range(i, first_line)]
+        label = [a for a in named if a][-1]
+        if _author_key(label) == _author_key(starts[-1][1]):
+            i += 1  # the same judge again, e.g. a signature before their own next part
+            continue
+        starts.append((i + 1, label))
+        i = first_line
+    ends = [start - 1 for start, _ in starts[1:]] + [len(lines)]
+    return [Opinion(s, e, a) for (s, a), e in zip(starts, ends, strict=True)]
 
 
 # ---------- assembling paragraphs ----------
@@ -370,8 +570,9 @@ def _is_usable(sequence: Sequence) -> bool:
     return count >= 3 or (count == 2 and not sequence.gaps)
 
 
-def _body_start(lines: list[Line]) -> int:
-    """Index of the first line of the judgment proper, after the reporter's headnote.
+def _body_start(lines: list[Line]) -> tuple[int, str | None]:
+    """Index of the first line of the judgment proper, after the reporter's headnote,
+    and the authoring judge if named there.
 
     The reports introduce it with "The Judgment of the Court was delivered by" or "The
     following Order of the Court was passed:". Without that line, everything is body.
@@ -380,52 +581,51 @@ def _body_start(lines: list[Line]) -> int:
         if _BODY_INTRO.match(line.text):
             after = i + 1
             # The authoring judge's name usually follows on its own line: "NAGARATHNA, J."
-            if after < len(lines) and _JUDGE_LINE.match(lines[after].text):
-                after += 1
-            return after
-    return 0
+            if after < len(lines) and (
+                _JUDGE_LINE.match(lines[after].text) or _AUTHOR_LINE_MIXED.match(lines[after].text)
+            ):
+                return after + 1, display_author(lines[after].text)
+            return after, None
+    return 0, None
 
 
 def split_judgment(text: str) -> SplitResult:
     """Clean a judgment's extracted text and split it into paragraphs."""
-    lines = _trim_editorial_tail(clean_pages(text))
+    lines = _split_author_prefixes(_trim_editorial_tail(clean_pages(text)))
     warnings: list[str] = []
-    body_start = _body_start(lines)
-    sequence, candidates = best_sequence(lines, body_start)
+    body_start, main_author = _body_start(lines)
+    opinions = find_opinions(lines, body_start, main_author)
+    sequence, candidates = best_sequence(lines, body_start, opinions[0].end)
     last_number = sequence.starts[-1][1] if sequence.starts else 0
 
-    groups: list[tuple[Kind, int | None, str | None, list[Line]]] = []
+    # (kind, number, label, opinion index, lines)
+    groups: list[tuple[Kind, int | None, str | None, int, list[Line]]] = []
     if _is_usable(sequence):
         method: Literal["numbered", "fallback"] = "numbered"
         first_line = sequence.starts[0][0]
         # Headnote and counsel are preamble. Text between the judge's name and the first
         # numbered paragraph is the judgment's own unnumbered opening ("Leave granted.").
         preamble_end = body_start if 0 < body_start <= first_line else first_line
-        opening = lines[preamble_end:first_line]
-        groups += [("preamble", None, None, block) for block in _chunk(lines[:preamble_end])]
-        groups += [("unnumbered", None, None, block) for block in _chunk(opening)]
-        ends = [line for line, _ in sequence.starts[1:]] + [len(lines)]
-        for (begin, number), end in zip(sequence.starts, ends, strict=True):
-            for label, part in _sub_paragraphs(number, lines[begin:end]):
-                groups.append(("numbered", number, label, part))
-        gaps = [n for n in sequence.gaps if not (n == 1 and opening)]
-        if gaps:
-            warnings.append(f"paragraph numbers not found: {gaps}")
-        later = [n for i, n in candidates if i > sequence.starts[-1][0] and n > last_number]
-        if len(later) >= RESUME_RUN:
-            warnings.append(
-                f"numbering stops at {last_number} but {len(later)} later lines look like "
-                f"paragraphs up to {max(later)}"
-            )
+        groups += [("preamble", None, None, 0, block) for block in _chunk(lines[:preamble_end])]
+        for index, opinion in enumerate(opinions):
+            if index:
+                sequence, candidates = best_sequence(lines, opinion.start, opinion.end)
+            begin = preamble_end if index == 0 else opinion.start
+            groups += _assemble(lines, begin, opinion.end, sequence, index)
+            where = f" ({opinion.author or f'opinion {index + 1}'})" if len(opinions) > 1 else ""
+            found = _sequence_warnings(begin, sequence, candidates)
+            warnings += [w + where for w in found]
     else:
         method = "fallback"
+        opinions = opinions[:1]
         warnings.append("no usable paragraph numbering; split by size")
-        groups += [("preamble", None, None, block) for block in _chunk(lines[:body_start])]
-        groups += [("unnumbered", None, None, block) for block in _chunk(lines[body_start:])]
+        groups += [("preamble", None, None, 0, block) for block in _chunk(lines[:body_start])]
+        groups += [("unnumbered", None, None, 0, block) for block in _chunk(lines[body_start:])]
 
+    multi = len(opinions) > 1
     paragraphs: list[Paragraph] = []
     offset = 0
-    for kind, para_number, para_label, block in groups:
+    for kind, para_number, para_label, index, block in groups:
         body = _reflow(block)
         if not body:
             continue
@@ -440,15 +640,66 @@ def split_judgment(text: str) -> SplitResult:
                 page_end=block[-1].page,
                 char_start=offset,
                 char_end=offset + len(body),
+                opinion=index + 1,
+                opinion_label=(opinions[index].author or f"Opinion {index + 1}") if multi else None,
             )
         )
         offset += len(body) + 2  # the blank line between paragraphs
+    long = [
+        f"{p.label or f'part {p.ordinal}'} ({len(p.text.split()):,} words)"
+        for p in paragraphs
+        if p.kind != "preamble" and len(p.text.split()) > LONG_PARAGRAPH_WORDS
+    ]
+    if long:
+        warnings.append(f"paragraphs over {LONG_PARAGRAPH_WORDS:,} words: {', '.join(long)}")
     return SplitResult(
         paragraphs=paragraphs,
         method=method,
         max_number=last_number if method == "numbered" else 0,
         warnings=warnings,
+        opinion_count=len(opinions),
     )
+
+
+def _assemble(
+    lines: list[Line], begin: int, end: int, sequence: Sequence, opinion: int
+) -> list[tuple[Kind, int | None, str | None, int, list[Line]]]:
+    """One opinion's paragraphs: its unnumbered opening, then each numbered paragraph.
+
+    An annexure heading ends the paragraph it appears in; what follows, up to the next
+    numbered paragraph, becomes unnumbered parts rather than more of that paragraph.
+    """
+    first_line = sequence.starts[0][0]
+    out: list[tuple[Kind, int | None, str | None, int, list[Line]]] = [
+        ("unnumbered", None, None, opinion, block) for block in _chunk(lines[begin:first_line])
+    ]
+    ends = [line for line, _ in sequence.starts[1:]] + [end]
+    for (start, number), stop in zip(sequence.starts, ends, strict=True):
+        block = lines[start:stop]
+        cut = next((k for k in range(1, len(block)) if _ANNEXURE.match(block[k].text)), None)
+        for label, part in _sub_paragraphs(number, block[:cut]):
+            out.append(("numbered", number, label, opinion, part))
+        if cut is not None:
+            out += [("unnumbered", None, None, opinion, b) for b in _chunk(block[cut:])]
+    return out
+
+
+def _sequence_warnings(
+    begin: int, sequence: Sequence, candidates: list[tuple[int, int]]
+) -> list[str]:
+    warnings = []
+    opening = sequence.starts[0][0] > begin
+    gaps = [n for n in sequence.gaps if not (n == 1 and opening)]
+    if gaps:
+        warnings.append(f"paragraph numbers not found: {gaps}")
+    last_line, last_number = sequence.starts[-1]
+    later = [n for i, n in candidates if i > last_line and n > last_number]
+    if len(later) >= RESUME_RUN:
+        warnings.append(
+            f"numbering stops at {last_number} but {len(later)} later lines look like "
+            f"paragraphs up to {max(later)}"
+        )
+    return warnings
 
 
 def citation_anchor(title: str, paragraph: Paragraph, neutral_citation: str | None = None) -> str:
@@ -460,5 +711,8 @@ def citation_anchor(title: str, paragraph: Paragraph, neutral_citation: str | No
         where = f"headnote, part {paragraph.ordinal}"
     else:
         where = f"part {paragraph.ordinal}"
+    if paragraph.opinion_label and paragraph.kind != "preamble":
+        # Each opinion numbers from 1, so "para 12" alone is ambiguous.
+        where = f"{where}, {paragraph.opinion_label}"
     parts = [name, neutral_citation, where] if neutral_citation else [name, where]
     return "[" + ", ".join(parts) + "]"

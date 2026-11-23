@@ -275,6 +275,115 @@ def test_unnumbered_order_falls_back_to_size_based_parts() -> None:
     assert len([p for p in result.paragraphs if p.kind == "unnumbered"]) > 1
 
 
+# ---------- separate opinions ----------
+
+
+def paras(prefix: str, count: int, start: int = 1) -> list[str]:
+    return [
+        f"{n}. {prefix} paragraph {n} discusses the question." for n in range(start, start + count)
+    ]
+
+
+def opinions(raw: str) -> list[tuple[int, str | None, str | None]]:
+    result = split_judgment(raw)
+    return [
+        (p.opinion, p.opinion_label, p.label) for p in result.paragraphs if p.kind == "numbered"
+    ]
+
+
+INTRO = ["The Judgment of the Court was delivered by", "A. B. SINGH, J."]
+
+
+def test_a_concurring_opinion_restarts_its_numbering() -> None:
+    raw = page(*INTRO, *paras("Main", 6), "C. D. RAO, J. (Concurring)", *paras("Concurring", 5))
+
+    result = split_judgment(raw)
+
+    assert result.opinion_count == 2
+    assert result.warnings == []
+    assert opinions(raw) == [(1, "A. B. Singh, J.", str(n)) for n in range(1, 7)] + [
+        (2, "C. D. Rao, J.", str(n)) for n in range(1, 6)
+    ]
+
+
+def test_order_of_the_court_is_its_own_opinion_even_when_short() -> None:
+    raw = page(*INTRO, *paras("Main", 6), "ORDER OF THE COURT", "1. Appeal allowed.", "2. Costs.")
+
+    assert opinions(raw)[-2:] == [(2, "Order of the Court", "1"), (2, "Order of the Court", "2")]
+
+
+def test_mixed_case_author_lines_are_recognised() -> None:
+    raw = page("The Judgment of the Court was delivered by", "A. B. Singh, J.", *paras("Main", 6),
+               "Dr Dhananjaya Y Chandrachud, CJI", *paras("Other", 5))  # fmt: skip
+
+    result = split_judgment(raw)
+
+    assert result.opinion_count == 2
+    assert result.paragraphs[0].kind == "preamble"  # the author line isn't body text
+    assert opinions(raw)[-1] == (2, "Dr Dhananjaya Y Chandrachud, CJI", "5")
+
+
+def test_a_restart_without_an_author_line_stays_in_the_paragraph_quoting_it() -> None:
+    raw = page(
+        *INTRO, *paras("Main", 4), "The rules provide:", *paras("Rule", 6), *paras("Main", 3, 5)
+    )
+
+    result = split_judgment(raw)
+
+    assert result.opinion_count == 1
+    assert [label for _, _, label in opinions(raw)] == [str(n) for n in range(1, 8)]
+
+
+def test_a_quoted_list_after_a_judges_name_is_not_a_new_opinion() -> None:
+    # The old numbering carries on afterwards (5, 6, 7, 8), so "E. F. KHAN, J." was quoted.
+    raw = page(
+        *INTRO, *paras("Main", 4), "E. F. KHAN, J.", *paras("Quoted", 6), *paras("Main", 4, 5)
+    )
+
+    assert split_judgment(raw).opinion_count == 1
+
+
+def test_old_numbering_resuming_across_a_gap_is_not_swallowed_by_a_short_list() -> None:
+    raw = page(
+        *INTRO, *paras("Main", 4), "C. D. RAO, J.", *paras("Question", 3), *paras("Main", 4, 5)
+    )
+
+    assert split_judgment(raw).opinion_count == 1
+
+
+def test_a_bracketed_running_header_names_the_opinion_it_sits_in() -> None:
+    raw = page("1. Main paragraph one.", "[A. B. SINGH, J.]", *paras("Main", 5, 2),
+               "C. D. RAO, J.", *paras("Concurring", 5))  # fmt: skip
+
+    labels = {(o, label) for o, label, _ in opinions(raw)}
+
+    assert labels == {(1, "A. B. Singh, J."), (2, "C. D. Rao, J.")}
+
+
+def test_margin_letters_glued_to_paragraph_numbers_are_stripped() -> None:
+    raw = page("1. One.", "2. Two.", "3. Three.", "B 4. Four, after a margin letter.", "5. Five.")
+
+    assert numbered(raw)["4"] == "4. Four, after a margin letter."
+
+
+def test_an_annexure_heading_ends_the_last_paragraph() -> None:
+    raw = page("1. One.", "2. Two.", "3. Three.", "ANNEXURE A", "Schedule of properties.")
+
+    result = split_judgment(raw)
+
+    assert result.paragraphs[-2].text == "3. Three."
+    assert (result.paragraphs[-1].kind, result.paragraphs[-1].text) == (
+        "unnumbered",
+        "ANNEXURE A Schedule of properties.",
+    )
+
+
+def test_a_paragraph_over_ten_thousand_words_is_reported() -> None:
+    raw = page("1. One.", "2. " + "word " * 10_001, "3. Three.")
+
+    assert any("10,000" in w or "10000" in w for w in split_judgment(raw).warnings)
+
+
 def test_offsets_index_into_the_cleaned_text() -> None:
     result = split_judgment(load("2022_2_969_989"))
 
@@ -295,6 +404,14 @@ def test_citation_anchor(kind: str, label: str | None, ordinal: int, expected: s
     paragraph = Paragraph(ordinal, kind, None, label, "text", 1, 1, 0, 4)  # type: ignore[arg-type]
 
     assert citation_anchor("A versus B", paragraph, "2022 INSC 300") == expected
+
+
+def test_citation_anchor_names_the_opinion_when_there_are_several() -> None:
+    paragraph = Paragraph(9, "numbered", 12, "12", "text", 1, 1, 0, 4, 2, "R. F. Nariman, J.")
+
+    assert citation_anchor("A versus B", paragraph, "2018 INSC 790") == (
+        "[A v. B, 2018 INSC 790, para 12, R. F. Nariman, J.]"
+    )
 
 
 def test_citation_anchor_without_neutral_citation() -> None:

@@ -3,14 +3,15 @@
 import gzip
 import os
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from sqlalchemy import Engine, func, insert, select, text, update
+from sqlalchemy import Connection, Engine, insert, select, text, update
 
 from themis.db import make_engine
 from themis.ingest import split as split_stage
-from themis.ingest.paragraphs import split_judgment
+from themis.ingest.paragraphs import SplitResult, split_judgment
 from themis.ingest.runs import start_run
 from themis.ingest.split import ingest_paragraphs
 from themis.storage.tables import judgment_splits, judgment_texts, judgments, paragraphs
@@ -85,6 +86,11 @@ def _stored(engine: Engine, path: str) -> list[tuple[str, str | None, str]]:
         return [(r.kind, r.label, r.text) for r in rows]
 
 
+def _ids(conn: Connection, judgment_id: int) -> list[int]:
+    query = select(paragraphs.c.id).where(paragraphs.c.judgment_id == judgment_id)
+    return list(conn.scalars(query.order_by(paragraphs.c.id)))
+
+
 def test_paragraphs_are_stored_exactly_as_split(engine: Engine) -> None:
     report = ingest_paragraphs(engine, [2022])
 
@@ -127,13 +133,77 @@ def test_new_splitter_version_resplits_everything(
     engine: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ingest_paragraphs(engine, [2022])
+    with engine.connect() as conn:
+        ids_before = list(conn.scalars(select(paragraphs.c.id).order_by(paragraphs.c.id)))
     monkeypatch.setattr(split_stage, "SPLITTER_VERSION", "test-2")
 
     report = ingest_paragraphs(engine, [2022])
 
     assert report.years[0].split == 2
+    # Nothing about the paragraphs changed, so they keep their ids (eval labels and
+    # references point at them).
+    assert report.years[0].rewritten == 0
     with engine.connect() as conn:
         versions = set(conn.scalars(select(judgment_splits.c.splitter_version)))
-        total = conn.scalar(select(func.count()).select_from(paragraphs))
+        ids_after = list(conn.scalars(select(paragraphs.c.id).order_by(paragraphs.c.id)))
     assert versions == {"test-2"}
-    assert total == sum(len(split_judgment(load(p)).paragraphs) for p in SAMPLES)
+    assert ids_after == ids_before
+    assert len(ids_after) == sum(len(split_judgment(load(p)).paragraphs) for p in SAMPLES)
+
+
+def test_a_splitter_change_rewrites_only_the_judgments_it_changes(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ingest_paragraphs(engine, [2022])
+    with engine.connect() as conn:
+        kept_before = _ids(conn, judgment_id=2)
+
+    def split_differently(text: str) -> SplitResult:
+        result = split_judgment(text)
+        if result.method == "numbered":  # only the first sample
+            last = result.paragraphs[-1]
+            result.paragraphs[-1] = replace(last, text=last.text + " (re-split)")
+        return result
+
+    monkeypatch.setattr(split_stage, "SPLITTER_VERSION", "test-2")
+    monkeypatch.setattr(split_stage, "split_judgment", split_differently)
+
+    report = ingest_paragraphs(engine, [2022])
+
+    assert (report.years[0].split, report.years[0].rewritten) == (2, 1)
+    assert _stored(engine, SAMPLES[0])[-1][2].endswith(" (re-split)")
+    with engine.connect() as conn:
+        kept_after = _ids(conn, judgment_id=2)
+    assert kept_after == kept_before
+
+
+def test_opinions_are_stored(engine: Engine) -> None:
+    raw = "\n".join(
+        ["The Judgment of the Court was delivered by", "A. B. SINGH, J."]
+        + [f"{n}. Main paragraph {n}." for n in range(1, 7)]
+        + ["C. D. RAO, J. (Concurring)"]
+        + [f"{n}. Concurring paragraph {n}." for n in range(1, 6)]
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            update(judgment_texts).where(judgment_texts.c.judgment_id == 1).values(text=raw)
+        )
+
+    ingest_paragraphs(engine, [2022])
+
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(paragraphs.c.opinion, paragraphs.c.opinion_label, paragraphs.c.label)
+            .where(paragraphs.c.judgment_id == 1, paragraphs.c.kind == "numbered")
+            .order_by(paragraphs.c.ordinal)
+        ).all()
+        count = conn.scalar(
+            select(judgment_splits.c.opinion_count).where(judgment_splits.c.judgment_id == 1)
+        )
+        single = conn.scalar(
+            select(judgment_splits.c.opinion_count).where(judgment_splits.c.judgment_id == 2)
+        )
+    assert count == 2
+    assert single == 1
+    assert rows[0] == (1, "A. B. Singh, J.", "1")
+    assert rows[-1] == (2, "C. D. Rao, J.", "5")
