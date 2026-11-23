@@ -139,6 +139,7 @@ def _search(args: argparse.Namespace) -> int:
             paragraph = Paragraph(
                 row.ordinal, row.kind, row.number, row.label, row.text,
                 row.page_start, row.page_end, row.char_start, row.char_end,
+                row.opinion, row.opinion_label,
             )  # fmt: skip
             anchor = citation_anchor(row.title, paragraph, row.neutral_citation)
             snippet = " ".join(row.text.split())[:220]

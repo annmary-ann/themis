@@ -2,7 +2,7 @@
 
 The rules live in ``themis.references.extract`` (pure, no database). This module decides
 which judgments need (re)extraction and writes the results. A judgment is redone when
-its paragraphs change (a re-split gives them new ids) or ``EXTRACTOR_VERSION`` changes.
+its paragraphs change (a re-split that changes them gives new ids) or ``EXTRACTOR_VERSION`` changes.
 
 Headnote paragraphs are read for context (statutes are often first named there) but
 their references are not stored: Themis never cites the reporter's headnotes.

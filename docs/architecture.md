@@ -190,7 +190,7 @@ Tentative until the baselines in #16 and #24 exist; the README will report measu
 
 | Risk | Mitigation |
 |---|---|
-| Paragraph numbering is inconsistent across decades of judgments | Fallback splitter, hand-checked fixtures (#9), extraction stats in the ingest report (#12) |
+| Paragraph numbering is inconsistent across decades of judgments | Fallback splitter, hand-checked fixtures (#9), separate opinions (#49, ADR-0013), extraction stats in the ingest report (#12) |
 | Scanned PDFs have no text layer | Record and exclude them in v1; report the share (#8). OCR is a later option. |
 | The NLI model misjudges legal entailment | Measure it against the LLM judge on the eval set; tune the confidence band that hands off to the judge (#19, #24) |
 | Local models answer worse than hosted ones | That's a finding, not a failure: report the gap per audience (#32) |
@@ -212,3 +212,4 @@ Tentative until the baselines in #16 and #24 exist; the README will report measu
 | [0010](adr/0010-full-text-search.md) | Full-text search in Postgres with legal stop words and minimum-should-match |
 | [0011](adr/0011-vector-and-hybrid-search.md) | Vector search over per-text embeddings, fused with full-text by reciprocal rank |
 | [0012](adr/0012-cross-encoder-reranking.md) | Cross-encoder reranking on CPU with a latency budget |
+| [0013](adr/0013-separate-opinions.md) | Split separate opinions, each numbered from 1 |

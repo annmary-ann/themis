@@ -136,6 +136,8 @@ judgment_splits = Table(
     Column("warnings", JSONB, nullable=False, server_default="[]"),
     Column("run_id", BigInteger, ForeignKey("ingest_runs.id"), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    # Separate opinions found (migration 0008, ADR-0013).
+    Column("opinion_count", SmallInteger, nullable=False, server_default="1"),
     CheckConstraint("method IN ('numbered', 'fallback')", name="ck_judgment_splits_method"),
 )
 
@@ -160,6 +162,10 @@ paragraphs = Table(
     Column("char_start", Integer, nullable=False),
     Column("char_end", Integer, nullable=False),
     Column("content_hash", Text, nullable=False),
+    # Which opinion of the judgment (each numbers from 1) and who wrote it; the label is
+    # set only when the judgment has several opinions (migration 0008, ADR-0013).
+    Column("opinion", SmallInteger, nullable=False, server_default="1"),
+    Column("opinion_label", Text),
     # Full-text vector, maintained by Postgres (migration 0007, ADR-0010).
     Column(
         "search_vector",
@@ -173,7 +179,8 @@ paragraphs = Table(
     ),
     UniqueConstraint("judgment_id", "ordinal", name="uq_paragraphs_judgment_ordinal"),
     CheckConstraint("kind IN ('preamble', 'numbered', 'unnumbered')", name="ck_paragraphs_kind"),
-    Index("ix_paragraphs_judgment_label", "judgment_id", "label"),
+    CheckConstraint("opinion >= 1", name="ck_paragraphs_opinion"),
+    Index("ix_paragraphs_judgment_label", "judgment_id", "opinion", "label"),
     Index("ix_paragraphs_content_hash", "content_hash"),
     Index(
         "ix_paragraphs_search_vector",

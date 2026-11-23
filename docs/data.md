@@ -115,6 +115,21 @@ A re-run downloads nothing and skips all 1,017 PDFs as unchanged (0.8 s). The fu
 
 Numbered paragraphs average about 1,170 characters. How the splitter works, and its known limitations, are in [ADR-0007](adr/0007-paragraph-splitting.md).
 
+### Measured: separate opinions (#49, splitter v2)
+
+Re-splitting 2015-2024 with splitter v2 took 4 min 30 s. Paragraphs are rewritten only for judgments whose split changed, so the rest keep their ids. 2,854 of 7,855 judgments changed, most of them in 2015-2017, where margin letters glued to paragraph numbers ("B 62.") had hidden paragraph starts. Only 11 changed in 2022.
+
+| | v1 | v2 |
+|---|---|---|
+| Court paragraphs (2015-2024) | 244,871 | 258,334 |
+| Paragraphs over 2,000 words | 1,120 | 1,024 |
+| Paragraphs over 10,000 words | 113 (95 judgments) | 66 (55 judgments) |
+| Largest paragraph | 207,310 words (Aadhaar) | 86,884 words |
+| Judgments with warnings, 2015 / 2016 / 2017 | 671 / 487 / 614 | 387 / 451 / 517 |
+| Judgments with more than one opinion | (not detected) | 172 |
+
+How opinions are found, and what's left, is in [ADR-0013](adr/0013-separate-opinions.md). Re-extracting references redid exactly the 2,854 changed judgments (2.8 min).
+
 ### Measured: reference extraction (#10)
 
 2022, extractor v1: 1,017 judgments in 49 s; a re-run skips all of them (2.4 s).
@@ -171,7 +186,7 @@ Seven times the data cost almost nothing at the median, because most queries are
 | hybrid (both at depth 50, fused) | 44.2 ms | 86.2 ms | 234.5 ms |
 | hybrid-rerank (#15, MiniLM-L-6 on CPU, 1.5 s budget; 2 runs per query) | 1,354 ms | 1,522 ms | 1,818 ms |
 
-Reranking dominates its strategy's time; the budget (ADR-0012) keeps p95 at about 1.5 s. Oversized paragraphs, judgments the splitter left whole (1,120 over 2,000 words, 113 over 10,000), are cut before the reranker tokenizes them. The slowest vector query is judge-filtered (95 ms): a selective filter makes the HNSW iterative scan walk further. Until the other years are embedded, vector hits come only from 2022, and hybrid hits in other years come only from full-text (ADR-0011).
+Reranking dominates its strategy's time; the budget (ADR-0012) keeps p95 at about 1.5 s. Oversized paragraphs (with splitter v1, 1,120 over 2,000 words and 113 over 10,000; see #49) are cut before the reranker tokenizes them. The slowest vector query is judge-filtered (95 ms): a selective filter makes the HNSW iterative scan walk further. Until the other years are embedded, vector hits come only from 2022, and hybrid hits in other years come only from full-text (ADR-0011).
 
 ### Measured: embeddings (#11)
 
