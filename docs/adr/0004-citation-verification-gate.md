@@ -73,3 +73,9 @@ Still open after these changes, found in the same re-runs:
 - **Borrowed citations are stricter.** In t08 an uncited "Therefore, a dying declaration needs to be corroborated …" borrowed [S1] and passed. It is the opposite of the law, read through a negation the NLI model misses (#68). Conclusions ("Therefore", "Thus", "Hence", "In summary", …) now never borrow. A borrowed citation needs entailment ≥ 0.9, and an uncertain score fails instead of going to the judge.
 - **Splitting.** "Md.", "Mohd.", "Smt.", "Km." and similar no longer end a sentence ("MD. Anowar Hussain").
 - **Open:** the NLI model's handling of embedded negation ("it cannot be laid down that X") affects sentences the draft cited itself too. Tracked in #68, which will evaluate a stronger NLI model.
+
+## Frames NLI can't see (#68, 25 Nov 2026)
+
+Judgments state many propositions they don't hold: inside a negation ("it cannot be laid down that X"), as a rejected submission ("the contention that X is misconceived"), as counsel's argument, or as a lower court's view that was reversed. An NLI model finds X in the paragraph and passes a claim of X. On the #68 probe set, xsmall passed 3 of 16 such false claims, and larger models passed more (up to 8): bigger NLI doesn't fix it. Details are in docs/results.md.
+
+**Decision.** After an NLI pass, a deterministic frame check (`themis.verify.frames`) reads the paragraph sentence that best matches the claim. If that sentence frames its content as denied, argued, rejected or reversed, and the claim doesn't keep the frame itself ("there is no rule that …", "counsel argued …", "the High Court held …"), the claim fails with method `frame`. On the probes this takes false passes from 3 to 0 for every model. On held-out key points from the answer set it blocks about 4% of true claims that NLI passes. That's the trade the gate is built to make: a lost true sentence costs completeness, a kept false one breaks the promise. The default stays xsmall.

@@ -93,9 +93,17 @@ def best_entailment(
     model: NLIModel, premise: str, hypothesis: str, max_windows: int = MAX_WINDOWS
 ) -> Entailment:
     """Score the hypothesis against the premise's windows; keep the most entailing."""
+    return best_window(model, premise, hypothesis, max_windows)[0]
+
+
+def best_window(
+    model: NLIModel, premise: str, hypothesis: str, max_windows: int = MAX_WINDOWS
+) -> tuple[Entailment, str]:
+    """The most entailing window and its score, so later checks can read what it says."""
     chosen = closest(windows(premise), hypothesis, max_windows)
     scores = model.score([(window, hypothesis) for window in chosen])
-    return max(scores, key=lambda s: s.entailment)
+    best = max(range(len(chosen)), key=lambda i: scores[i].entailment)
+    return scores[best], chosen[best]
 
 
 class OnnxNLI:

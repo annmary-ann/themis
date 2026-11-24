@@ -258,7 +258,10 @@ def test_only_whole_sentences_count_as_a_quote(claim: str, quoted: bool) -> None
     assert is_quote(claim, [source]) is quoted
 
 
-def test_a_reversed_partial_quote_still_goes_to_the_model() -> None:
+def test_a_reversed_partial_quote_isnt_a_quote_and_the_frame_guard_removes_it() -> None:
+    # "It cannot be said that the police may arrest without warrant in every case."
+    # Not a whole-sentence quote (#59), so it goes to NLI, which the word-overlap stand-in
+    # passes; the frame guard (#68) then sees the claim sits inside "cannot be said".
     nli = OverlapNLI()
     source = Passage(1, "[A v. B, 2022 INSC 1, para 12]", PARAGRAPH)
 
@@ -266,8 +269,9 @@ def test_a_reversed_partial_quote_still_goes_to_the_model() -> None:
         "The police may arrest without warrant in every case [S1].", [source], FakeProvider([])
     )
 
-    assert result.checks[0].method == "nli"  # the word-overlap stand-in is fooled; the
-    assert nli.pairs  # real model is tested on this case in test_nli_model.py
+    assert nli.pairs
+    assert result.checks[0].method == "frame"
+    assert result.text == ""
 
 
 # ---------- citations given once for several sentences (#65) ----------

@@ -8,9 +8,10 @@ from typing import Literal
 # existence: cites a source the draft wasn't given; uncited: no citation at all;
 # case: names a case the paragraph doesn't mention or sets aside (#67);
 # quote: whole sentences of the cited paragraph, word for word (#59);
-# nli: decided by the NLI score; joint: supported only by its cited sources together;
+# nli: decided by the NLI score; frame: NLI passed, but the source states it only as
+# denied, argued, rejected or reversed (#68); joint: supported only by its sources together;
 # judge: the NLI score was uncertain and the LLM judge decided.
-Method = Literal["existence", "uncited", "case", "quote", "nli", "joint", "judge"]
+Method = Literal["existence", "uncited", "case", "quote", "nli", "frame", "joint", "judge"]
 
 
 @dataclass(frozen=True, slots=True)
