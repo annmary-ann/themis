@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from typing import Literal
 
 # existence: cites a source the draft wasn't given; uncited: no citation at all;
+# quote: whole sentences of the cited paragraph, word for word (#59);
 # nli: decided by the NLI score; joint: supported only by its cited sources together;
 # judge: the NLI score was uncertain and the LLM judge decided.
-Method = Literal["existence", "uncited", "nli", "joint", "judge"]
+Method = Literal["existence", "uncited", "quote", "nli", "joint", "judge"]
 
 
 @dataclass(frozen=True, slots=True)

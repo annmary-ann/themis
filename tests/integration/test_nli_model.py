@@ -64,3 +64,49 @@ def test_the_verifier_keeps_the_real_citation_and_drops_the_fake(nli: OnnxNLI) -
     result = Verifier(nli).verify(draft, [source], FakeProvider([]))
 
     assert result.text == "The police can arrest someone without a warrant [S1]."
+
+
+# A long paragraph in the style of a judgment, with the point in the middle (#59).
+LONG = (
+    "17. The appellant was arrested on 12 June 2016 and charged under Sections 302 and 34 "
+    "of the Indian Penal Code. The trial has not begun, and of the forty-two witnesses "
+    "named by the prosecution none has been examined. The learned counsel for the State "
+    "submitted that the offence is grave and that the appellant may influence witnesses. "
+    "We are unable to accept that submission in the facts of this case. The appellant has "
+    "now spent more than six years in custody as an undertrial prisoner, and there is no "
+    "prospect of the trial concluding in the near future. Prolonged incarceration of an "
+    "undertrial without a trial in sight violates the right to a speedy trial guaranteed "
+    "by Article 21 of the Constitution. It cannot be said that the gravity of the charge "
+    "alone justifies detention without trial for an indefinite period. The appellant shall "
+    "therefore be released on bail on conditions to be imposed by the trial court, "
+    "including that he shall not contact any of the witnesses."
+)
+
+
+@pytest.mark.parametrize(
+    "supported",
+    [
+        # verbatim, deep in a ~170-word paragraph
+        "Prolonged incarceration of an undertrial without a trial in sight violates the right "
+        "to a speedy trial guaranteed by Article 21 of the Constitution.",
+        # paraphrases
+        "The appellant has been in custody for over six years without his trial starting.",
+        "Long detention of an undertrial with no trial in sight violates Article 21.",
+        "The court ordered the appellant's release on bail.",
+    ],
+)
+def test_support_inside_a_long_paragraph_is_found(nli: OnnxNLI, supported: str) -> None:
+    assert best_entailment(nli, LONG, supported).entailment >= 0.7
+
+
+@pytest.mark.parametrize(
+    "unsupported",
+    [
+        "The gravity of the charge alone justifies detention without trial.",  # reversed
+        "The court refused bail because the appellant might influence witnesses.",
+        "The appellant was acquitted of the murder charge.",
+        "The court awarded the appellant compensation for his detention.",
+    ],
+)
+def test_reversed_or_invented_claims_are_still_rejected(nli: OnnxNLI, unsupported: str) -> None:
+    assert best_entailment(nli, LONG, unsupported).entailment < 0.7

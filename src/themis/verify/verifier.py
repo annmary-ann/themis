@@ -4,7 +4,9 @@ For every sentence of a draft and every source it cites:
 
 1. **Existence.** The cited label must be one of the sources the draft was given.
    Anything else is a fabricated citation and is removed.
-2. **Support.** A local NLI model scores whether the cited paragraph entails the
+2. **Support.** A sentence that repeats whole sentences of the cited paragraph word for
+   word is supported (``quote``, #59). Otherwise a local NLI model scores whether the
+   cited paragraph entails the
    sentence. At or above ``pass_at`` it is supported; below ``fail_below`` it isn't;
    only the uncertain band in between goes to the LLM judge.
 3. **Joint support.** A sentence citing several sources for different parts of it
@@ -33,15 +35,9 @@ from themis.config import Settings
 from themis.llm.base import LLMProvider, Message, structured
 from themis.verify.checks import Check
 from themis.verify.nli import NLIModel, best_entailment
+from themis.verify.sentences import normalise, split_sentences
 
 CITE = re.compile(r"\[S(\d+)\]")
-# Abbreviations common in Indian legal writing that end in a full stop mid-sentence.
-_ABBREVIATIONS = (
-    "v", "vs", "no", "nos", "s", "ss", "sec", "art", "arts", "j", "jj", "cj", "cji", "dr",
-    "mr", "mrs", "ms", "ltd", "co", "pvt", "ors", "anr", "viz", "i.e", "e.g", "etc", "cl",
-    "para", "paras", "sub", "r", "o", "ibid", "supra",
-)  # fmt: skip
-_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[\"'(\[]?[A-Z0-9])")
 _BULLET = re.compile(r"^(\s*(?:[-*•]|\d{1,2}[.)])\s+)")
 _LIMITS = re.compile(
     r"\b(sources?|judgments?|paragraphs?)\b.*\b(do not|don't|does not|doesn't|not|no)\b"
@@ -74,32 +70,6 @@ class Verified:
 class Judgement(BaseModel):
     supported: bool = Field(description="The paragraphs state or clearly imply the sentence")
     reason: str = Field(description="One sentence")
-
-
-def split_sentences(text: str) -> list[str]:
-    """Sentences of one line or paragraph, not split after legal abbreviations ("v.",
-    "s.", "Art."), with a citation that follows a full stop ("... warrant. [S1]") kept
-    with its sentence."""
-    pieces: list[str] = []
-    for part in _SPLIT.split(text.strip()):
-        if pieces and _ends_with_abbreviation(pieces[-1]):
-            pieces[-1] = f"{pieces[-1]} {part}"
-        else:
-            pieces.append(part)
-    merged: list[str] = []
-    for piece in pieces:
-        leading = re.match(r"^((?:\[S\d+\]\s*)+)(.*)$", piece, re.DOTALL)
-        if leading and merged:
-            merged[-1] = f"{merged[-1]} {leading.group(1).strip()}"
-            piece = leading.group(2).strip()
-        if piece:
-            merged.append(piece)
-    return merged
-
-
-def _ends_with_abbreviation(sentence: str) -> bool:
-    last = sentence.rstrip().split(" ")[-1].rstrip(".").lower().lstrip("([")
-    return last in _ABBREVIATIONS or bool(re.fullmatch(r"[a-z]", last))
 
 
 def _tidy(text: str) -> str:
@@ -206,6 +176,9 @@ class Verifier:
     ) -> Check:
         premise = "\n\n".join(p.text for p in passages)
         paragraph_id = passages[0].paragraph_id if len(passages) == 1 else None
+        if is_quote(claim, passages):
+            reason = "whole sentences of the cited paragraph, word for word"
+            return Check(claim, label, paragraph_id, "quote", True, reason=reason)
         score = best_entailment(self.nli, premise, claim).entailment
         if score >= self.pass_at or score < self.fail_below:
             return Check(claim, label, paragraph_id, "nli", score >= self.pass_at, score)
@@ -217,3 +190,31 @@ class Verifier:
         )  # fmt: skip
         return Check(claim, label, paragraph_id, "judge", judgement.supported, score,
                      judgement.reason)  # fmt: skip
+
+
+QUOTE_MIN_WORDS = 6
+_PARAGRAPH_NUMBER = re.compile(r"^\(?\d+[.)]\s+")
+
+
+def is_quote(claim: str, passages: Sequence[Passage], max_sentences: int = 3) -> bool:
+    """Whether the claim is one or more consecutive whole sentences of a paragraph, word
+    for word (ignoring case, punctuation and the paragraph's own number).
+
+    Whole sentences only: a run of words inside a sentence can drop what changes its
+    meaning ("It cannot be said that *the police may arrest in every case*"), so a
+    partial quote still goes to the NLI model."""
+    wanted = normalise(claim)
+    if len(wanted.split()) < QUOTE_MIN_WORDS:
+        return False
+    for passage in passages:
+        sentences = [
+            normalise(_PARAGRAPH_NUMBER.sub("", s))
+            for s in split_sentences(" ".join(passage.text.split()))
+        ]
+        for start in range(len(sentences)):
+            run = ""
+            for sentence in sentences[start : start + max_sentences]:
+                run = f"{run} {sentence}".strip()
+                if run == wanted:
+                    return True
+    return False
