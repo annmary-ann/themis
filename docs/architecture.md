@@ -146,18 +146,21 @@ graph TD;
 	retrieve(retrieve)
 	grade(grade)
 	draft(draft)
+	verify(verify)
 	decline(decline)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> classify;
 	classify -.-> decline;
 	classify -.-> rewrite;
+	draft --> verify;
 	grade -.-> decline;
 	grade -.-> draft;
 	grade -.-> rewrite;
 	retrieve --> grade;
 	rewrite --> retrieve;
+	verify -.-> __end__;
+	verify -.-> decline;
 	decline --> __end__;
-	draft --> __end__;
 	classDef default fill:#f2f0ff,line-height:1.2
 	classDef first fill-opacity:0
 	classDef last fill:#bfb6fc

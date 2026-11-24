@@ -175,6 +175,7 @@ def _ask(args: argparse.Namespace) -> int:
     from themis.llm.usage import DatabaseRecorder
     from themis.llm.wrappers import CallRecord, MemoryRecorder
     from themis.retrieval.strategies import build_retriever
+    from themis.verify.verifier import build_verifier
 
     settings = get_settings()
     engine = make_engine(settings)
@@ -189,6 +190,7 @@ def _ask(args: argparse.Namespace) -> int:
     agent = Agent(
         build_llm(settings, Both()),
         DatabaseSearch(engine, build_retriever(args.strategy, settings)),
+        build_verifier(settings),
     )
     result = agent.ask(args.question, args.audience)
     print(result.text)

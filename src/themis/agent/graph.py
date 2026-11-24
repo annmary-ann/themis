@@ -1,19 +1,21 @@
-"""The agent graph (#18): classify, rewrite, retrieve, grade, draft, or decline.
+"""The agent graph (#18, #19): classify, rewrite, retrieve, grade, draft, verify.
 
-    classify -> rewrite -> retrieve -> grade -> draft -> finish
-                   ^                     |
-                   +---- retry once -----+--> decline
+    classify -> rewrite -> retrieve -> grade -> draft -> verify -> finish
+                   ^                     |                 |
+                   +---- retry once -----+--> decline <----+
 
 Each step is a plain function of the state, so it's unit-tested on its own; LangGraph
 wires them together. Retrieval is retried once with rewritten queries when grading
-keeps fewer than ``min_relevant`` paragraphs, and the agent declines only if nothing
-relevant was found after the retry. Citation verification (#19) slots in between
-draft and finish.
+keeps fewer than ``min_relevant`` paragraphs, and the agent declines if nothing
+relevant was found after the retry. Every draft then goes through the citation
+verifier (ADR-0004); if no supported sentence is left, the agent declines too.
 """
 
 from __future__ import annotations
 
+import logging
 import re
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,8 +26,10 @@ from themis.agent.state import AgentResult, AgentState, Audience, Citation, Pass
 from themis.llm.base import Params, structured
 from themis.llm.wrappers import Recording
 from themis.retrieval.base import SearchFilters
+from themis.verify.verifier import Verified, Verifier
 
 _CITE = re.compile(r"\[S(\d+)\]")
+log = logging.getLogger("themis.verify")
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,9 +43,17 @@ class AgentConfig:
 
 
 class Agent:
-    def __init__(self, llm: Recording, search: Search, config: AgentConfig | None = None) -> None:
+    def __init__(
+        self,
+        llm: Recording,
+        search: Search,
+        verifier: Verifier,
+        config: AgentConfig | None = None,
+    ) -> None:
+        # The verifier is required: no setting, audience or provider switches it off.
         self.llm = llm
         self.search = search
+        self.verifier = verifier
         self.config = config or AgentConfig()
         self.graph = self._build()
 
@@ -106,23 +118,42 @@ class Agent:
             prompts.draft(state["question"], state.get("audience", "general"), sources),
             Params(max_tokens=self.config.draft_tokens),
         )
-        text, citations, dropped = _resolve_citations(completion.text, sources)
-        note = f"removed {dropped} citation(s) to sources that weren't provided" if dropped else ""
-        result = AgentResult("answered", text, citations, state.get("tried", []), note)
-        return {"result": result}
+        return {"draft": completion.text}
+
+    def verify(self, state: AgentState) -> AgentState:
+        sources = state["relevant"]
+        started = time.perf_counter()
+        verified = self.verifier.verify(state["draft"], sources, self.llm.for_purpose("verify"))
+        _log(verified, (time.perf_counter() - started) * 1000)
+        if verified.empty:
+            return {"checks": verified.checks}
+        text, citations, _ = _resolve_citations(verified.text, sources)
+        note = _note(verified)
+        result = AgentResult(
+            "answered", text, citations, state.get("tried", []), note, verified.checks
+        )
+        return {"checks": verified.checks, "result": result}
 
     def decline(self, state: AgentState) -> AgentState:
+        tried = state.get("tried", [])
         if not state.get("in_scope", True):
             text = f"This is outside what Themis can answer. {prompts.SCOPE}"
             reason = state.get("scope_reason", "")
+        elif "draft" in state:
+            text = (
+                "Themis found judgments on this, but couldn't check any sentence of its "
+                "answer against them, so it won't answer rather than risk a wrong citation. "
+                f"It searched for: {'; '.join(tried)}."
+            )
+            reason = "no sentence of the draft was supported by its cited paragraphs"
         else:
-            tried = state.get("tried", [])
             text = (
                 "The judgments don't settle this question, so Themis won't guess. "
                 f"It searched for: {'; '.join(tried)}, and found no paragraph that answers it."
             )
             reason = "no relevant paragraphs after retrying the search"
-        return {"result": AgentResult("declined", text, [], state.get("tried", []), reason)}
+        checks = state.get("checks", [])
+        return {"result": AgentResult("declined", text, [], tried, reason, checks)}
 
     # ---------- edges ----------
 
@@ -138,16 +169,21 @@ class Agent:
             return "rewrite"
         return "draft" if relevant else "decline"
 
+    @staticmethod
+    def _after_verify(state: AgentState) -> str:
+        return END if "result" in state else "decline"
+
     def _build(self) -> Any:
         graph = StateGraph(AgentState)
-        for name in ("classify", "rewrite", "retrieve", "grade", "draft", "decline"):
+        for name in ("classify", "rewrite", "retrieve", "grade", "draft", "verify", "decline"):
             graph.add_node(name, getattr(self, name))
         graph.add_edge(START, "classify")
         graph.add_conditional_edges("classify", self._after_classify, ["rewrite", "decline"])
         graph.add_edge("rewrite", "retrieve")
         graph.add_edge("retrieve", "grade")
         graph.add_conditional_edges("grade", self._after_grade, ["draft", "rewrite", "decline"])
-        graph.add_edge("draft", END)
+        graph.add_edge("draft", "verify")
+        graph.add_conditional_edges("verify", self._after_verify, [END, "decline"])
         graph.add_edge("decline", END)
         return graph.compile()
 
@@ -163,9 +199,42 @@ class Agent:
         return diagram
 
 
+def _note(verified: Verified) -> str:
+    parts = []
+    if verified.removed:
+        parts.append(f"removed {len(verified.removed)} unsupported sentence(s)")
+    if verified.citations_removed:
+        parts.append(f"removed {verified.citations_removed} unsupported citation(s)")
+    return "; ".join(parts)
+
+
+def _log(verified: Verified, elapsed_ms: float) -> None:
+    """One event per answer for evals and traces, and one per decision at DEBUG."""
+    checks = verified.checks
+    log.info(
+        "verified",
+        extra={
+            "kept": verified.kept,
+            "removed": len(verified.removed),
+            "citations_checked": sum(1 for c in checks if c.label is not None),
+            "citations_removed": verified.citations_removed,
+            "fabricated": sum(1 for c in checks if c.method == "existence"),
+            "judge_calls": sum(1 for c in checks if c.method == "judge"),
+            "verify_ms": round(elapsed_ms, 1),
+        },
+    )
+    for c in checks:
+        log.debug(
+            "check",
+            extra={"label": c.label, "paragraph_id": c.paragraph_id, "method": c.method,
+                   "supported": c.supported, "entailment": c.entailment, "reason": c.reason,
+                   "sentence": c.sentence},
+        )  # fmt: skip
+
+
 def _resolve_citations(text: str, sources: list[Passage]) -> tuple[str, list[Citation], int]:
-    """Map [S3] markers to paragraphs; markers for sources the draft wasn't given are
-    removed (the first, deterministic half of ADR-0004's existence check)."""
+    """Map [S3] markers to paragraphs. The verifier has already removed markers for
+    sources the draft wasn't given; this drops any left, as a second line of defence."""
     citations: dict[int, Citation] = {}
     dropped = 0
 

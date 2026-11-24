@@ -1,0 +1,22 @@
+"""One verification decision, kept with the answer so evals can measure the verifier."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+# existence: cites a source the draft wasn't given; uncited: no citation at all;
+# nli: decided by the NLI score; joint: supported only by its cited sources together;
+# judge: the NLI score was uncertain and the LLM judge decided.
+Method = Literal["existence", "uncited", "nli", "joint", "judge"]
+
+
+@dataclass(frozen=True, slots=True)
+class Check:
+    sentence: str
+    label: str | None  # "S3", or None for an uncited sentence
+    paragraph_id: int | None
+    method: Method
+    supported: bool
+    entailment: float | None = None
+    reason: str = ""

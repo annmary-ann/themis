@@ -91,5 +91,5 @@ markers = ["integration: needs the Docker Compose stack (set THEMIS_RUN_INTEGRAT
 skip_covered = true
 
 [[tool.mypy.overrides]]
-module = ["pyarrow", "pyarrow.*", "pypdfium2", "pypdfium2.*", "pgvector", "pgvector.*"]
+module = ["pyarrow", "pyarrow.*", "pypdfium2", "pypdfium2.*", "pgvector", "pgvector.*", "onnxruntime", "onnxruntime.*"]
 ignore_missing_imports = true

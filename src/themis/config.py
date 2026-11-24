@@ -106,6 +106,25 @@ class Settings(BaseSettings):
         "order. 0 = no budget. To switch reranking off, use the hybrid strategy.",
     )
 
+    # ---------- citation verifier (ADR-0004, #19); it can't be switched off ----------
+    verify_model: str = Field(
+        default="Xenova/nli-deberta-v3-xsmall",
+        description="NLI cross-encoder (ONNX) that scores whether a paragraph entails a sentence.",
+    )
+    verify_pass_at: float = Field(
+        default=0.7,
+        ge=0,
+        le=1,
+        description="Entailment at or above this: supported, without asking the judge.",
+    )
+    verify_fail_below: float = Field(
+        default=0.2,
+        ge=0,
+        le=1,
+        description="Entailment below this: unsupported, without asking the judge. Scores "
+        "in between go to the LLM judge.",
+    )
+
     # ---------- language model (ADR-0003, #17) ----------
     llm_provider: Literal["local", "hosted", "fake"] = Field(
         default="local",

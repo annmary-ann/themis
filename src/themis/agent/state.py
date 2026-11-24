@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Literal, TypedDict
 
 from themis.retrieval.base import SearchFilters
+from themis.verify.checks import Check
 
 Audience = Literal["general", "student", "practitioner"]
 
@@ -38,6 +39,7 @@ class AgentResult:
     citations: list[Citation] = field(default_factory=list)
     queries: list[str] = field(default_factory=list)  # every search query tried
     reason: str = ""  # why it declined, or notes (e.g. citations removed)
+    checks: list[Check] = field(default_factory=list)  # every verification decision (#19)
 
 
 class AgentState(TypedDict, total=False):
@@ -51,4 +53,6 @@ class AgentState(TypedDict, total=False):
     attempt: int
     candidates: list[Passage]
     relevant: list[Passage]
+    draft: str  # the model's answer before verification
+    checks: list[Check]  # set by verify; kept on the result whether it answers or declines
     result: AgentResult

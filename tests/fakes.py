@@ -9,6 +9,7 @@ from collections.abc import Sequence
 import numpy as np
 
 from themis.embedding.base import Span, Vectors
+from themis.verify.nli import Entailment
 
 _WORD = re.compile(r"\S+")
 
@@ -62,3 +63,34 @@ class OverlapReranker:
         self.calls.append(list(texts))
         words = set(query.lower().split())
         return [float(len(words & set(t.lower().rstrip(".").split()))) for t in texts]
+
+
+_STOP = (
+    "a", "an", "the", "of", "to", "for", "in", "on", "by", "with", "and", "or", "but", "is",
+    "are", "was", "be", "been", "it", "its", "that", "this", "may", "can", "must", "shall",
+    "which", "who",
+)  # fmt: skip
+
+
+def content_words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in _STOP}
+
+
+class OverlapNLI:
+    """An ``NLIModel`` without a model: entailment is the share of the hypothesis's
+    content words that appear in the premise. A sentence copied from its paragraph
+    scores 1.0; one about something else scores near 0. Every pair is recorded."""
+
+    name = "test/overlap-nli"
+
+    def __init__(self) -> None:
+        self.pairs: list[tuple[str, str]] = []
+
+    def score(self, pairs: Sequence[tuple[str, str]]) -> list[Entailment]:
+        self.pairs.extend(pairs)
+        results = []
+        for premise, hypothesis in pairs:
+            words = content_words(hypothesis)
+            share = len(words & content_words(premise)) / len(words) if words else 0.0
+            results.append(Entailment(share, 1 - share, 0.0))
+        return results
