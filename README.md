@@ -99,6 +99,8 @@ curl 'localhost:8000/search?q=anticipatory%20bail&statute=crpc&section=438&year_
 
 `POST /ask` streams server-sent events: a `status` event as each agent step finishes, then `answer`, `citations` and a `final` event that holds everything. The draft itself is never streamed, because nothing reaches the reader before the citation verifier has checked it ([ADR-0014](docs/adr/0014-stream-progress-not-drafts.md)). Every citation links to `/paragraphs/{id}`. `/judgments/{id}` and `/judgments/{id}/paragraphs/{n}` open judgments and numbered paragraphs. `/readyz` returns 503 until the database and the language model can both be reached.
 
+Set `THEMIS_API_KEYS` to require a key (`Authorization: Bearer <key>` or `X-API-Key`). It is required in production; with no keys set, the API is open for local development and logs a warning. Each caller is rate limited: 6 answers and 120 other requests per minute by default, with `429` and `Retry-After` beyond that. Errors are `application/problem+json` with a stable `code` and a `request_id`, which is also sent in the `X-Request-ID` header and written to the access log.
+
 ### Searching
 
 ```bash

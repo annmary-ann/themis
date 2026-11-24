@@ -201,7 +201,7 @@ FastAPI (#20), `themis serve`; OpenAPI page at `/docs`:
 | `GET /paragraphs/{id}` | Any paragraph by id, including unnumbered parts: how answers link their citations |
 | `GET /healthz`, `/readyz` | Liveness, and readiness (database reachable, model provider reachable with its model pulled; 503 otherwise) |
 
-Hardening (#21): API keys, per-key rate limits, request size limits, timeouts and one consistent error format. A minimal demo page (#22) is served by the same app.
+Hardening (#21): API keys (`THEMIS_API_KEYS`, as `Authorization: Bearer` or `X-API-Key`; required when `THEMIS_ENV=prod`), per-caller token-bucket rate limits (tight for `/ask`, looser for reads; 429 with `Retry-After`; in memory, one process), a request body cap (413), a Postgres statement timeout for API queries (504), an overall `/ask` deadline (an `error` event), and one error format everywhere: RFC 9457 `application/problem+json` with a stable `code` and a `request_id` that is also sent as `X-Request-ID` and written to the access log. A minimal demo page (#22) is served by the same app.
 
 ### 4.8 Evaluation
 

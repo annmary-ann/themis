@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
@@ -28,16 +29,18 @@ from dataclasses import asdict, dataclass, field
 from typing import Annotated, Any
 
 import httpx
-from fastapi import FastAPI, HTTPException, Path, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import Engine, text
 
 from themis import __version__
 from themis.agent.graph import Agent
 from themis.agent.state import AgentResult, AgentState
-from themis.api import catalog, schemas
+from themis.api import catalog, errors, schemas
+from themis.api.errors import ApiError
+from themis.api.security import Policy, RateLimiter
 from themis.config import SearchStrategy, Settings, get_settings
-from themis.llm.factory import ProviderNotConfiguredError
 from themis.llm.wrappers import MemoryRecorder, Recorder
 from themis.references.filters import StatuteFilter
 from themis.retrieval.base import Retriever, SearchFilters
@@ -52,7 +55,7 @@ ASK_EVENTS = """Server-sent events, in order:
 - `citations`: `[{"label", "paragraph": ParagraphRef}]`
 - `final`: `{"status", "text", "display", "citations", "reason", "queries", "checks",
   "usage"}`
-- `error` (instead of the rest, on failure): `{"detail"}`
+- `error` (instead of the rest, on failure or timeout): `{"code", "detail", "request_id"}`
 
 The draft is never streamed: it isn't shown until the citation verifier has checked it."""
 
@@ -66,19 +69,57 @@ class Services:
     paragraph_refs: Callable[[Sequence[int]], dict[int, schemas.ParagraphRef]]
     readiness: dict[str, Callable[[], None]] = field(default_factory=dict)  # raise if not ready
     default_strategy: SearchStrategy = "hybrid-rerank"
+    policy: Policy = field(default_factory=Policy)  # keys, rate limits, size and time caps
+
+
+_bearer = HTTPBearer(auto_error=False, description="Authorization: Bearer <API key>")
+_api_key = APIKeyHeader(name="X-API-Key", auto_error=False, description="Or send the key here")
+PROBLEMS: dict[int | str, dict[str, Any]] = {
+    401: {"model": schemas.Problem, "description": "Missing or unknown API key"},
+    413: {"model": schemas.Problem, "description": "Request body too large"},
+    422: {"model": schemas.Problem, "description": "Invalid request"},
+    429: {"model": schemas.Problem, "description": "Rate limit; see Retry-After"},
+}
 
 
 def create_app(services: Services) -> FastAPI:
+    policy = services.policy
     app = FastAPI(
         title="Themis",
         version=__version__,
         description="Legal research over Indian Supreme Court judgments. Every citation "
-        "in an answer is checked against the paragraph it cites before it is shown.",
+        "in an answer is checked against the paragraph it cites before it is shown.\n\n"
+        "Send an API key as `Authorization: Bearer <key>` or `X-API-Key`. Errors are "
+        "`application/problem+json` with a stable `code` and the `request_id` to quote.",
     )
+    app.state.services = services
+    errors.install(app, policy.max_body_bytes)
 
-    @app.exception_handler(ProviderNotConfiguredError)
-    def _not_configured(_request: Request, exc: ProviderNotConfiguredError) -> JSONResponse:
-        return JSONResponse({"detail": str(exc)}, status_code=503)
+    def guard(limiter: RateLimiter) -> Callable[..., str]:
+        def caller(
+            request: Request,
+            bearer: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+            api_key: Annotated[str | None, Depends(_api_key)],
+        ) -> str:
+            presented = bearer.credentials if bearer else api_key
+            client = request.client.host if request.client else "unknown"
+            who = policy.caller(presented, client)
+            if who is None:
+                raise ApiError(401, "unauthorized", "a valid API key is required",
+                               {"WWW-Authenticate": "Bearer"})  # fmt: skip
+            request.state.caller = who
+            wait = limiter.take(who)
+            if wait:
+                raise ApiError(
+                    429, "rate_limited", f"limit is {limiter.per_minute} per minute; retry later",
+                    {"Retry-After": str(math.ceil(wait))},
+                )  # fmt: skip
+            return who
+
+        return caller
+
+    asking = [Depends(guard(RateLimiter(policy.ask_per_minute)))]
+    reading = [Depends(guard(RateLimiter(policy.reads_per_minute)))]
 
     @app.get("/healthz", response_model=schemas.Health, tags=["health"])
     def healthz() -> schemas.Health:
@@ -107,18 +148,27 @@ def create_app(services: Services) -> FastAPI:
     @app.post(
         "/ask",
         tags=["answers"],
+        dependencies=asking,
         response_class=StreamingResponse,
         responses={
             200: {"content": {"text/event-stream": {}}, "description": ASK_EVENTS},
             503: {"model": schemas.Problem, "description": "No language model configured"},
+            **PROBLEMS,
         },
     )
-    def ask(request: schemas.AskRequest) -> StreamingResponse:
+    def ask(body: schemas.AskRequest, request: Request) -> StreamingResponse:
         """Answer a legal question from the judgments, with verified citations."""
         usage = MemoryRecorder()
         agent = services.agent(usage)  # fails here (503) if no model is configured
         return StreamingResponse(
-            _ask_events(agent, request, usage, services.paragraph_refs),
+            _ask_events(
+                agent,
+                body,
+                usage,
+                services.paragraph_refs,
+                request_id=errors.request_id(request),
+                timeout_s=policy.ask_timeout_s,
+            ),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
@@ -127,7 +177,8 @@ def create_app(services: Services) -> FastAPI:
         "/search",
         response_model=schemas.SearchResults,
         tags=["search"],
-        responses={422: {"description": "Invalid parameters"}},
+        dependencies=reading,
+        responses=PROBLEMS,
     )
     def search(
         q: Annotated[
@@ -172,7 +223,8 @@ def create_app(services: Services) -> FastAPI:
         "/judgments/{judgment_id}",
         response_model=schemas.Judgment,
         tags=["judgments"],
-        responses={404: {"model": schemas.Problem}},
+        dependencies=reading,
+        responses={404: {"model": schemas.Problem}, **PROBLEMS},
     )
     def judgment(judgment_id: int) -> schemas.Judgment:
         """A judgment's metadata, and how many paragraphs each opinion has."""
@@ -186,7 +238,8 @@ def create_app(services: Services) -> FastAPI:
         "/judgments/{judgment_id}/paragraphs/{n}",
         response_model=schemas.Paragraph,
         tags=["judgments"],
-        responses={404: {"model": schemas.Problem}},
+        dependencies=reading,
+        responses={404: {"model": schemas.Problem}, **PROBLEMS},
     )
     def paragraph_by_number(
         judgment_id: int,
@@ -207,7 +260,8 @@ def create_app(services: Services) -> FastAPI:
         "/paragraphs/{paragraph_id}",
         response_model=schemas.Paragraph,
         tags=["judgments"],
-        responses={404: {"model": schemas.Problem}},
+        dependencies=reading,
+        responses={404: {"model": schemas.Problem}, **PROBLEMS},
     )
     def paragraph(paragraph_id: int) -> schemas.Paragraph:
         """Any paragraph by id, including unnumbered parts: how answers link citations."""
@@ -259,18 +313,28 @@ def progress(step: str, update: AgentState) -> dict[str, Any]:
     return {"message": step}
 
 
+class AskTimeoutError(Exception):
+    pass
+
+
 def _ask_events(
     agent: Agent,
-    request: schemas.AskRequest,
+    body: schemas.AskRequest,
     usage: MemoryRecorder,
     paragraph_refs: Callable[[Sequence[int]], dict[int, schemas.ParagraphRef]],
+    request_id: str = "",
+    timeout_s: float | None = None,
 ) -> Iterator[str]:
+    """The /ask event stream. The deadline is checked as each step finishes; a step in
+    progress is bounded by the model's own timeout (THEMIS_LLM_TIMEOUT_S)."""
     started = time.perf_counter()
     result: AgentResult | None = None
     try:
-        for step, update in agent.steps(request.question, request.audience):
+        for step, update in agent.steps(body.question, body.audience):
             yield sse("status", {"step": step, **progress(step, update)})
             result = update.get("result", result)
+            if timeout_s is not None and time.perf_counter() - started > timeout_s:
+                raise AskTimeoutError(f"no answer within {timeout_s:.0f} s")
         if result is None:
             raise RuntimeError("the agent finished without a result")
         refs = paragraph_refs([c.paragraph_id for c in result.citations])
@@ -302,9 +366,19 @@ def _ask_events(
                 },
             },
         )
-    except Exception as exc:  # the stream has started: report it as an event
-        log.exception("ask failed", extra={"question_chars": len(request.question)})
-        yield sse("error", {"detail": f"{type(exc).__name__}: the answer could not be finished"})
+    except AskTimeoutError as exc:
+        log.warning("ask timed out", extra={"request_id": request_id})
+        yield sse("error", {"code": "timeout", "detail": str(exc), "request_id": request_id})
+    except Exception:  # the stream has started: report it as an event, details to the log
+        log.exception("ask failed", extra={"request_id": request_id})
+        yield sse(
+            "error",
+            {
+                "code": "internal_error",
+                "detail": "the answer could not be finished; quote the request id",
+                "request_id": request_id,
+            },
+        )
 
 
 # ---------- wiring for `themis serve` ----------
@@ -334,7 +408,11 @@ def build_services(settings: Settings) -> Services:
     from themis.retrieval.strategies import build_retriever
     from themis.verify.verifier import build_verifier
 
-    engine = make_engine(settings)
+    if settings.env == "prod" and not settings.api_key_set:
+        raise RuntimeError("THEMIS_API_KEYS must be set when THEMIS_ENV=prod")
+    if not settings.api_key_set:
+        log.warning("THEMIS_API_KEYS is empty: the API is open to anyone who can reach it")
+    engine = make_engine(settings, statement_timeout_ms=settings.api_statement_timeout_ms)
     retrievers: dict[str, Callable[[], Retriever]] = {}
     retrievers_lock = threading.Lock()
 
@@ -377,6 +455,13 @@ def build_services(settings: Settings) -> Services:
         paragraph_refs=paragraph_refs,
         readiness={"database": database, "language_model": language_model},
         default_strategy=settings.search_strategy,
+        policy=Policy(
+            keys=settings.api_key_set,
+            ask_per_minute=settings.api_ask_per_minute,
+            reads_per_minute=settings.api_reads_per_minute,
+            max_body_bytes=settings.api_max_body_bytes,
+            ask_timeout_s=settings.api_ask_timeout_s,
+        ),
     )
 
 
