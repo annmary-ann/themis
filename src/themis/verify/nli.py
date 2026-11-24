@@ -4,13 +4,18 @@ The model reads (premise = cited paragraph, hypothesis = drafted sentence) and g
 probabilities for entailment, neutral and contradiction. It runs locally with ONNX
 Runtime (already installed with fastembed), so verification never depends on an API.
 
-Paragraphs longer than the model's window are read in overlapping word windows and the
-best entailment score counts: support anywhere in the paragraph is support.
+The paragraph is read two sentences at a time, sliding by one, and the best entailment
+counts: support anywhere in the paragraph is support. The small model is reliable on a
+short premise but misses even verbatim sentences inside a long one (#59), so windows are
+sentences, not hundreds of words. A sentence longer than ``MAX_WORDS`` is cut into
+overlapping pieces. A very long paragraph is read in at most ``MAX_WINDOWS`` windows,
+those sharing the most words with the sentence being checked.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,9 +23,14 @@ from typing import Protocol
 
 import numpy as np
 
+from themis.verify.sentences import split_sentences
+
 DEFAULT_MODEL = "Xenova/nli-deberta-v3-xsmall"
-WINDOW_WORDS = 300  # premise words per window; with the sentence this fits 512 tokens
-WINDOW_OVERLAP = 60
+WINDOW_SENTENCES = 2
+MAX_WORDS = 120  # per sentence piece, so a window stays well inside 512 tokens
+PIECE_OVERLAP = 20
+MAX_WINDOWS = 40  # per citation: ~2 s on CPU at worst
+_NUMBER_ONLY = re.compile(r"\(?\d+[.)]")
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,17 +49,52 @@ class NLIModel(Protocol):
         ...
 
 
-def windows(text: str, size: int = WINDOW_WORDS, overlap: int = WINDOW_OVERLAP) -> list[str]:
-    words = text.split()
-    if len(words) <= size:
-        return [" ".join(words)]
-    step = size - overlap
-    return [" ".join(words[i : i + size]) for i in range(0, len(words) - overlap, step)]
+def units(text: str, max_words: int = MAX_WORDS) -> list[str]:
+    """The paragraph's sentences, long ones cut into overlapping pieces."""
+    pieces: list[str] = []
+    sentences = split_sentences(" ".join(text.split()))
+    # A paragraph's own number ("12.") splits off as a "sentence": join it to the next.
+    for i in range(len(sentences) - 1, 0, -1):
+        if _NUMBER_ONLY.fullmatch(sentences[i - 1]):
+            sentences[i - 1 : i + 1] = [f"{sentences[i - 1]} {sentences[i]}"]
+    for sentence in sentences:
+        words = sentence.split()
+        if len(words) <= max_words:
+            pieces.append(sentence)
+            continue
+        step = max_words - PIECE_OVERLAP
+        pieces += [
+            " ".join(words[i : i + max_words]) for i in range(0, len(words) - PIECE_OVERLAP, step)
+        ]
+    return pieces
 
 
-def best_entailment(model: NLIModel, premise: str, hypothesis: str) -> Entailment:
-    """Score the hypothesis against every window of the premise; keep the most entailing."""
-    scores = model.score([(window, hypothesis) for window in windows(premise)])
+def windows(text: str, size: int = WINDOW_SENTENCES, max_words: int = MAX_WORDS) -> list[str]:
+    parts = units(text, max_words)
+    if len(parts) <= size:
+        return [" ".join(parts)] if parts else [text]
+    return [" ".join(parts[i : i + size]) for i in range(len(parts) - size + 1)]
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def closest(candidates: list[str], hypothesis: str, limit: int) -> list[str]:
+    """The ``limit`` windows sharing the most words with the hypothesis, in order."""
+    if len(candidates) <= limit:
+        return candidates
+    wanted = _words(hypothesis)
+    ranked = sorted(range(len(candidates)), key=lambda i: -len(wanted & _words(candidates[i])))
+    return [candidates[i] for i in sorted(ranked[:limit])]
+
+
+def best_entailment(
+    model: NLIModel, premise: str, hypothesis: str, max_windows: int = MAX_WINDOWS
+) -> Entailment:
+    """Score the hypothesis against the premise's windows; keep the most entailing."""
+    chosen = closest(windows(premise), hypothesis, max_windows)
+    scores = model.score([(window, hypothesis) for window in chosen])
     return max(scores, key=lambda s: s.entailment)
 
 

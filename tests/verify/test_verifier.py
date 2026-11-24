@@ -9,8 +9,9 @@ from tests.fakes import OverlapNLI, content_words
 from themis.agent.state import Passage
 from themis.llm.base import Message, Params
 from themis.llm.fake import FakeProvider
-from themis.verify.nli import windows
-from themis.verify.verifier import Verifier, split_sentences
+from themis.verify.nli import closest, units, windows
+from themis.verify.sentences import split_sentences
+from themis.verify.verifier import Verifier, is_quote
 
 ARREST = Passage(1, "[A v. State, 2022 INSC 1, para 20]",
                  "Section 41 lets police arrest without warrant.")  # fmt: skip
@@ -181,16 +182,6 @@ def test_sentences_dont_break_at_legal_abbreviations(text: str, expected: list[s
     assert split_sentences(text) == (expected or [text])
 
 
-def test_long_paragraphs_are_read_in_overlapping_windows() -> None:
-    words = [f"w{i}" for i in range(700)]
-
-    parts = windows(" ".join(words), size=300, overlap=60)
-
-    assert [len(p.split()) for p in parts] == [300, 300, 220]
-    assert parts[1].split()[0] == "w240"  # 60 words shared with the window before
-    assert parts[-1].split()[-1] == "w699"
-
-
 def test_support_anywhere_in_a_long_paragraph_counts() -> None:
     filler = " ".join(["unrelated"] * 1000)
     long = Passage(1, "[X v. Y, 2022 INSC 3, para 1]", f"{filler} police arrest warrant {filler}")
@@ -199,3 +190,81 @@ def test_support_anywhere_in_a_long_paragraph_counts() -> None:
     result = verifier.verify("Police arrest warrant [S1].", [long], FakeProvider([]))
 
     assert result.kept == 1
+
+
+# ---------- sentence windows (#59) ----------
+
+PARAGRAPH = (
+    "12. The appellant was arrested on 3 March 2019. He has been in custody since then "
+    "as an undertrial. In Satender Kumar Antil v. CBI this Court held that bail is the "
+    "rule. It cannot be said that the police may arrest without warrant in every case."
+)
+
+
+def test_paragraphs_are_read_two_sentences_at_a_time() -> None:
+    parts = windows(PARAGRAPH)
+
+    assert len(parts) == 3
+    assert parts[0].startswith("12. The appellant was arrested")
+    assert parts[0].endswith("as an undertrial.")
+    assert "Antil v. CBI this Court held" in parts[1]  # "v." doesn't end a sentence
+
+
+def test_a_very_long_sentence_is_cut_into_overlapping_pieces() -> None:
+    words = [f"w{i}" for i in range(300)]
+
+    pieces = units(" ".join(words), max_words=120)
+
+    assert [len(p.split()) for p in pieces] == [120, 120, 100]
+    assert pieces[1].split()[0] == "w100"  # 20 words shared with the piece before
+
+
+def test_a_long_paragraph_is_read_where_it_shares_words_with_the_sentence() -> None:
+    parts = [f"Filler sentence number {i}." for i in range(100)] + ["Bail is the rule."]
+
+    chosen = closest(parts, "Bail is the rule for undertrials", limit=5)
+
+    assert len(chosen) == 5
+    assert "Bail is the rule." in chosen
+
+
+def test_whole_sentences_quoted_word_for_word_are_supported_without_the_model() -> None:
+    nli = OverlapNLI()
+    source = Passage(1, "[A v. B, 2022 INSC 1, para 12]", PARAGRAPH)
+    draft = "The appellant was arrested on 3 March 2019 [S1]."
+
+    result = Verifier(nli).verify(draft, [source], FakeProvider([]))
+
+    assert result.text == draft
+    assert [c.method for c in result.checks] == ["quote"]
+    assert nli.pairs == []
+
+
+@pytest.mark.parametrize(
+    ("claim", "quoted"),
+    [
+        ("The appellant was arrested on 3 March 2019.", True),  # its number "12." ignored
+        ("the appellant was ARRESTED on 3 march 2019", True),  # case and punctuation
+        ("He has been in custody since then as an undertrial. In Satender Kumar Antil v. "
+         "CBI this Court held that bail is the rule.", True),  # consecutive sentences
+        ("The police may arrest without warrant in every case.", False),  # meaning reversed
+        ("He has been in custody.", False),  # part of a sentence
+        ("Bail is the rule.", False),  # too short to count as a quote
+    ],
+)  # fmt: skip
+def test_only_whole_sentences_count_as_a_quote(claim: str, quoted: bool) -> None:
+    source = Passage(1, "[A v. B, 2022 INSC 1, para 12]", PARAGRAPH)
+
+    assert is_quote(claim, [source]) is quoted
+
+
+def test_a_reversed_partial_quote_still_goes_to_the_model() -> None:
+    nli = OverlapNLI()
+    source = Passage(1, "[A v. B, 2022 INSC 1, para 12]", PARAGRAPH)
+
+    result = Verifier(nli).verify(
+        "The police may arrest without warrant in every case [S1].", [source], FakeProvider([])
+    )
+
+    assert result.checks[0].method == "nli"  # the word-overlap stand-in is fooled; the
+    assert nli.pairs  # real model is tested on this case in test_nli_model.py
