@@ -124,3 +124,21 @@ def test_an_attributed_claim_is_checked_without_its_attribution(nli: OnnxNLI) ->
 
     assert result.text.startswith("The court held that prolonged incarceration")
     assert "gravity of the charge alone justifies" not in result.text  # reversed: still out
+
+
+def test_no_false_probe_claim_survives_the_verifier(nli: OnnxNLI) -> None:
+    """The #68 probe set through the real verifier: every false claim is removed."""
+    import json
+
+    judge = FakeProvider(lambda _m, _p: json.dumps({"supported": False, "reason": "no"}))
+    kept = []
+    for line in Path("evals/nli/probes.jsonl").read_text(encoding="utf-8").splitlines():
+        probe = json.loads(line)
+        if probe["supported"]:
+            continue
+        source = Passage(1, "[A v. B, 2022 INSC 1, para 1]", probe["premise"])
+        result = Verifier(nli).verify(probe["claim"].rstrip(".") + " [S1].", [source], judge)
+        if result.text:
+            kept.append(probe["id"])
+
+    assert kept == []

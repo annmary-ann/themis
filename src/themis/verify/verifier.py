@@ -36,7 +36,8 @@ from themis.config import Settings
 from themis.llm.base import LLMProvider, Message, structured
 from themis.verify.cases import case_problem
 from themis.verify.checks import Check
-from themis.verify.nli import NLIModel, best_entailment
+from themis.verify.frames import framed_problem
+from themis.verify.nli import NLIModel, best_window
 from themis.verify.sentences import normalise, split_sentences
 
 CITE = re.compile(r"\[S(\d+)\]")
@@ -242,7 +243,10 @@ class Verifier:
         if is_quote(claim, passages) or is_quote(tested, passages):
             reason = "whole sentences of the cited paragraph, word for word"
             return Check(claim, label, paragraph_id, "quote", True, reason=reason)
-        score = best_entailment(self.nli, premise, tested).entailment
+        entailment, window = best_window(self.nli, premise, tested)
+        score = entailment.entailment
+        if score >= self.pass_at and (problem := framed_problem(tested, window)):
+            return Check(claim, label, paragraph_id, "frame", False, score, problem)  # #68
         pass_at = max(self.pass_at, STRICT_PASS_AT) if strict else self.pass_at
         if strict or score >= pass_at or score < self.fail_below:
             return Check(claim, label, paragraph_id, "nli", score >= pass_at, score)

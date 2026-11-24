@@ -107,3 +107,25 @@ What this says:
 3. Under memory pressure a 100-question run is impractical on this laptop alongside other work.
 
 Fixes for (1) and (2) come next, and will be measured against the first full baseline once it can run with memory to spare.
+
+## The verifier's NLI model (#68)
+
+**Question:** do the verifier's NLI checks keep claims the source states only to deny, reject or reverse them? And would a larger model help?
+
+`uv run poe nli-compare` scores each model on `evals/nli/probes.jsonl`. That's 30 hand-written (paragraph, claim) pairs:
+- 16 false claims, each a proposition the paragraph contains only inside a frame. The frames are negation ("it cannot be laid down that X", "it is not the law that X", "there is no rule that X"), a rejected submission ("the contention that X is misconceived"), an argument the court refused, or a decision reversed on appeal. There are also three plain fakes.
+- 14 true claims: the same propositions stated correctly, plus the paraphrases from #59.
+
+A claim passes at entailment ≥ 0.7, as in the verifier.
+
+| Model | Size | Wrong claims passed | … with frame guard | True claims kept | … with frame guard | ms per probe |
+|---|---|---|---|---|---|---|
+| **nli-deberta-v3-xsmall** (default) | 87 MB | 3/16 | **0/16** | 11/14 | 10/14 | 94 |
+| nli-deberta-v3-small | 172 MB | 7/16 | **0/16** | 12/14 | 11/14 | 116 |
+| nli-deberta-v3-base | 244 MB | 8/16 | **0/16** | 12/14 | 11/14 | 223 |
+| DeBERTa-v3-base-mnli-fever-anli | 244 MB | 6/16 | **0/16** | 12/14 | 11/14 | 233 |
+
+- **Larger models pass more framed claims, not fewer.** Every model passed "a dying declaration cannot form the sole basis of conviction unless corroborated" at 0.99 or more, against Kushal Rao's statement that this is *not* the law. The source contains the proposition word for word, and NLI models match the proposition, not the frame around it.
+- **The frame guard** (`themis.verify.frames`) runs after an NLI pass. It reads the paragraph's sentence that best matches the claim. If that sentence frames its content as denied, argued, rejected or reversed, and the claim doesn't carry the frame itself, the claim fails. With it, no model passes a wrong probe claim. It costs one true probe (n07b: "a conviction can rest on a hostile witness's evidence", restating "there is no rule that a conviction cannot rest on …").
+- **Held-out check.** The probes were written alongside the guard, so they can't show its cost on unseen text. Against the answer set's key points (true statements written for #23, before the guard existed), 163 of 255 pass NLI against their gold paragraphs. The guard blocks 7 of those (4.3%). Some of the 7 restate a party's submission or a lower court's view, which is arguably right to block. The rest are true points lost because the best-matching sentence carries a frame.
+- **Decision:** keep xsmall. With the guard it is as safe as the larger models on these probes, at less than half the latency.
