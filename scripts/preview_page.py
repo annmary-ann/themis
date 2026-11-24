@@ -53,6 +53,9 @@ def extractive(messages: Sequence[Message], _params: Params) -> str:
 def main() -> int:
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_format)
+    from themis import tracing
+
+    tracing.configure("themis-preview")
     services = build_services(settings)
     search = DatabaseSearch(services.engine, build_retriever(settings.search_strategy, settings))
     verifier = build_verifier(settings)

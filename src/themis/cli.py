@@ -210,7 +210,12 @@ def _ask(args: argparse.Namespace) -> int:
         DatabaseSearch(engine, build_retriever(args.strategy, settings)),
         build_verifier(settings),
     )
+    from themis import tracing
+
+    provider = tracing.configure("themis-cli")
     result = agent.ask(args.question, args.audience)
+    if provider:
+        provider.shutdown()  # send the trace before exiting
     print(result.display)  # laid out for the audience, sources included
     tokens_in, tokens_out = totals.tokens
     print(

@@ -213,7 +213,7 @@ Quality is measured, not asserted:
 
 ### 4.9 Observability
 
-OpenTelemetry (#26) traces every request through each graph node, retrieval call and model call, with attributes for strategy, result counts, tokens, cost and verification outcome. Locally, traces go to Jaeger (http://localhost:16686).
+OpenTelemetry (#26, `themis.tracing`) gives one trace per request. FastAPI opens the server span, and Themis adds the request id and caller to it. Below that are the agent run with a span per graph step (counts: queries, candidates, relevant, citations checked, supported and fabricated, judge calls, status), each retrieval call (strategy, filters, hits), each model call (purpose, model, tokens, cost, cached), each citation check (method, entailment) and each SQL statement (text, rows; never its parameters). Question and answer text are never recorded, only their lengths. FastAPI's span does record the URL query, so `/search` terms appear. Traces export over OTLP/HTTP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set: the compose `app` points at Jaeger (http://localhost:16686). Tests use an in-memory exporter, and nothing is exported otherwise.
 
 ## 5. Quality targets
 

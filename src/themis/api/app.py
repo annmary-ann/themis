@@ -45,7 +45,7 @@ from themis.api.security import Policy, RateLimiter
 from themis.config import SearchStrategy, Settings, get_settings
 from themis.llm.wrappers import MemoryRecorder, Recorder
 from themis.references.filters import StatuteFilter
-from themis.retrieval.base import Retriever, SearchFilters
+from themis.retrieval.base import Retriever, SearchFilters, traced_search
 
 log = logging.getLogger("themis.api")
 
@@ -232,7 +232,7 @@ def create_app(services: Services) -> FastAPI:
         retriever = services.retriever(name)
         with services.engine.connect() as conn:
             started = time.perf_counter()
-            hits = retriever.search(conn, q, filters, limit)
+            hits = traced_search(retriever, conn, q, filters, limit)
             took = (time.perf_counter() - started) * 1000
             results = catalog.search_hits(conn, hits)
         return schemas.SearchResults(query=q, strategy=name, hits=results, took_ms=round(took, 1))
@@ -431,6 +431,9 @@ def build_services(settings: Settings) -> Services:
     if not settings.api_key_set:
         log.warning("THEMIS_API_KEYS is empty: the API is open to anyone who can reach it")
     engine = make_engine(settings, statement_timeout_ms=settings.api_statement_timeout_ms)
+    from themis import tracing
+
+    tracing.instrument_database(engine)
     retrievers: dict[str, Callable[[], Retriever]] = {}
     retrievers_lock = threading.Lock()
 
@@ -485,4 +488,7 @@ def build_services(settings: Settings) -> Services:
 
 def create_default() -> FastAPI:
     """The app with real services, for ``uvicorn --factory`` (see ``themis serve``)."""
+    from themis import tracing
+
+    tracing.configure("themis-api")  # exports only if OTEL_EXPORTER_OTLP_ENDPOINT is set
     return create_app(build_services(get_settings()))

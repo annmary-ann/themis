@@ -21,17 +21,21 @@ import logging
 import re
 import time
 import uuid
+from contextlib import nullcontext
 from http import HTTPStatus
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from opentelemetry import trace
+from opentelemetry.trace import SpanKind, Status, StatusCode
 from sqlalchemy.exc import OperationalError
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from themis import tracing
 from themis.llm.factory import ProviderNotConfiguredError
 
 log = logging.getLogger("themis.api")
@@ -159,26 +163,47 @@ class RequestGuard:
                 MutableHeaders(scope=message)["X-Request-ID"] = rid
             await send(message)
 
-        try:
-            length = headers.get("content-length", "")
-            if length.isdigit() and int(length) > self.max_body_bytes:
-                too_large = BodyTooLargeError(self.max_body_bytes)
-                response = problem(413, too_large.code, too_large.detail, rid)
-                await response(scope, receive, send_with_id)
-                return
-            await self.app(scope, self._limited(receive), send_with_id)
-        finally:
-            log.info(
-                "request",
-                extra={
-                    "request_id": rid,
-                    "method": scope["method"],
-                    "path": scope["path"],
-                    "status": status,
-                    "ms": round((time.perf_counter() - started) * 1000, 1),
-                    "caller": state.get("caller", "-"),
-                },
+        method = scope["method"]
+        # FastAPI opens the server span itself (method, route, status, URL); add ours to
+        # it, and open one only if nothing is recording (e.g. another server in front).
+        current = trace.get_current_span()
+        server = (
+            nullcontext(current)
+            if current.is_recording()
+            else tracing.tracer.start_as_current_span(
+                f"{method} {scope['path']}", kind=SpanKind.SERVER,
+                attributes={"http.request.method": method, "url.path": scope["path"]},
             )
+        )  # fmt: skip
+        with server as span:
+            span.set_attribute("themis.request_id", rid)
+            try:
+                length = headers.get("content-length", "")
+                if length.isdigit() and int(length) > self.max_body_bytes:
+                    too_large = BodyTooLargeError(self.max_body_bytes)
+                    response = problem(413, too_large.code, too_large.detail, rid)
+                    await response(scope, receive, send_with_id)
+                    return
+                await self.app(scope, self._limited(receive), send_with_id)
+            finally:
+                route = getattr(scope.get("route"), "path", None)
+                if route:  # the template, e.g. /paragraphs/{paragraph_id}: fewer span names
+                    span.update_name(f"{method} {route}")
+                tracing.annotate(span, {"http.route": route, "http.response.status_code": status,
+                                        "themis.caller": state.get("caller")})  # fmt: skip
+                if status >= 500:
+                    span.set_status(Status(StatusCode.ERROR))
+                log.info(
+                    "request",
+                    extra={
+                        "request_id": rid,
+                        "method": method,
+                        "path": scope["path"],
+                        "status": status,
+                        "ms": round((time.perf_counter() - started) * 1000, 1),
+                        "caller": state.get("caller", "-"),
+                    },
+                )
 
     def _limited(self, receive: Receive) -> Receive:
         """For bodies sent without a Content-Length: stop reading past the cap."""

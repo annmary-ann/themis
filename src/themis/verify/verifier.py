@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel, Field
 
+from themis import tracing
 from themis.agent.state import Passage
 from themis.config import Settings
 from themis.llm.base import LLMProvider, Message, structured
@@ -172,6 +173,21 @@ class Verifier:
         return _keep_only(sentence, supported)
 
     def _support(
+        self, claim: str, label: str | None, passages: list[Passage], judge: LLMProvider
+    ) -> Check:
+        """One citation's decision, in its own span (#26): label, method, entailment."""
+        attributes: tracing.Attributes = {"themis.label": label or "joint",
+                                          "themis.sources": len(passages)}  # fmt: skip
+        with tracing.span("verify.citation", attributes) as span:
+            check = self._decide(claim, label, passages, judge)
+            tracing.annotate(
+                span,
+                {"themis.method": check.method, "themis.supported": check.supported,
+                 "themis.entailment": check.entailment, "themis.paragraph_id": check.paragraph_id},
+            )  # fmt: skip
+            return check
+
+    def _decide(
         self, claim: str, label: str | None, passages: list[Passage], judge: LLMProvider
     ) -> Check:
         premise = "\n\n".join(p.text for p in passages)

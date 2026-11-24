@@ -43,7 +43,7 @@ services:
     build: .
     environment:
       THEMIS_DATABASE_URL: postgresql://themis:themis@db:5432/themis
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318 # OTLP over HTTP; traces at http://localhost:16686
       THEMIS_DATA_DIR: /app/data
       THEMIS_REPORTS_DIR: /app/reports
       THEMIS_OLLAMA_URL: http://host.docker.internal:11434 # Ollama on the host, if installed
