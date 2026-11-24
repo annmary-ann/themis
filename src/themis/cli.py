@@ -211,11 +211,7 @@ def _ask(args: argparse.Namespace) -> int:
         build_verifier(settings),
     )
     result = agent.ask(args.question, args.audience)
-    print(result.text)
-    if result.citations:
-        print("\nSources:")
-        for citation in result.citations:
-            print(f"  [{citation.label}] {citation.anchor}")
+    print(result.display)  # laid out for the audience, sources included
     tokens_in, tokens_out = totals.tokens
     print(
         f"{result.status}; {len(totals.calls)} model calls, {tokens_in}+{tokens_out} tokens, "

@@ -86,7 +86,10 @@ def test_ask_streams_each_step_then_the_verified_answer() -> None:
     assert steps == ["classify", "rewrite", "retrieve", "grade", "draft", "verify"]
     assert names[-3:] == ["answer", "citations", "final"]
     answer, citations, final = (data for _, data in stream[-3:])
-    assert answer == {"text": GOOD_DRAFT}
+    assert answer["text"] == GOOD_DRAFT
+    assert answer["display"].endswith(
+        "Sources:\n[1] A v. State, 2022 INSC 1, para 20\n[2] A v. State, 2022 INSC 1, para 21"
+    )
     assert [(c["label"], c["paragraph"]["url"]) for c in citations] == [
         ("S1", "/paragraphs/1"),
         ("S2", "/paragraphs/2"),

@@ -47,9 +47,11 @@ log = logging.getLogger("themis.api")
 ASK_EVENTS = """Server-sent events, in order:
 
 - `status` (one per agent step): `{"step", "message", ...numbers}`
-- `answer` (only when answered): `{"text"}`, already verified
+- `answer` (only when answered): `{"text", "display"}`, already verified; `text` cites
+  sources as [S1], `display` is laid out for the audience (ADR-0005)
 - `citations`: `[{"label", "paragraph": ParagraphRef}]`
-- `final`: `{"status", "text", "citations", "reason", "queries", "checks", "usage"}`
+- `final`: `{"status", "text", "display", "citations", "reason", "queries", "checks",
+  "usage"}`
 - `error` (instead of the rest, on failure): `{"detail"}`
 
 The draft is never streamed: it isn't shown until the citation verifier has checked it."""
@@ -278,7 +280,7 @@ def _ask_events(
             if c.paragraph_id in refs
         ]
         if result.status == "answered":
-            yield sse("answer", {"text": result.text})
+            yield sse("answer", {"text": result.text, "display": result.display})
         yield sse("citations", citations)
         tokens_in, tokens_out = usage.tokens
         yield sse(
@@ -286,6 +288,7 @@ def _ask_events(
             {
                 "status": result.status,
                 "text": result.text,
+                "display": result.display,
                 "citations": citations,
                 "reason": result.reason,
                 "queries": result.queries,
