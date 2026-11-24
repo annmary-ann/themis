@@ -16,8 +16,9 @@ from __future__ import annotations
 import logging
 import re
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from langgraph.graph import END, START, StateGraph
 
@@ -190,9 +191,23 @@ class Agent:
     # ---------- entry point ----------
 
     def ask(self, question: str, audience: Audience = "general") -> AgentResult:
-        state = self.graph.invoke({"question": question, "audience": audience})
-        result: AgentResult = state["result"]
+        result = None
+        for _step, update in self.steps(question, audience):
+            result = update.get("result", result)
+        if result is None:  # every path through the graph ends with a result
+            raise RuntimeError("the agent graph finished without a result")
         return result
+
+    def steps(
+        self, question: str, audience: Audience = "general"
+    ) -> Iterator[tuple[str, AgentState]]:
+        """Run the graph, yielding (step name, what it changed) as each step finishes.
+        The last update carries the result. Used by the API to stream progress (#20)."""
+        start: AgentState = {"question": question, "audience": audience}
+        for chunk in self.graph.stream(start, stream_mode="updates"):
+            for step, update in chunk.items():
+                changed = cast("AgentState", update or {})  # a no-op step sends None
+                yield str(step), changed
 
     def mermaid(self) -> str:
         diagram: str = self.graph.get_graph().draw_mermaid()

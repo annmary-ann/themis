@@ -107,7 +107,32 @@ def build_parser() -> argparse.ArgumentParser:
         "by rank) or fulltext. Vector search only finds embedded years.",
     )
     search.add_argument("--limit", type=int, default=10)
+
+    serve = commands.add_parser(
+        "serve",
+        help="Run the API (#20); OpenAPI docs at /docs",
+        description="Search strategy for /ask and the /search default: THEMIS_SEARCH_STRATEGY.",
+    )
+    serve.add_argument("--host", default="127.0.0.1", help="0.0.0.0 inside a container")
+    serve.add_argument("--port", type=int, default=8000)
     return parser
+
+
+def _serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from themis.logs import configure_logging
+
+    settings = get_settings()
+    configure_logging(settings.log_level, settings.log_format)
+    uvicorn.run(
+        "themis.api.app:create_default",
+        factory=True,
+        host=args.host,
+        port=args.port,
+        log_config=None,  # keep Themis's logging setup
+    )
+    return 0
 
 
 def _search(args: argparse.Namespace) -> int:
@@ -173,22 +198,15 @@ def _ask(args: argparse.Namespace) -> int:
     from themis.db import make_engine
     from themis.llm.factory import build_llm
     from themis.llm.usage import DatabaseRecorder
-    from themis.llm.wrappers import CallRecord, MemoryRecorder
+    from themis.llm.wrappers import Fanout, MemoryRecorder
     from themis.retrieval.strategies import build_retriever
     from themis.verify.verifier import build_verifier
 
     settings = get_settings()
     engine = make_engine(settings)
     totals = MemoryRecorder()
-    stored = DatabaseRecorder(engine)
-
-    class Both:
-        def record(self, call: CallRecord) -> None:
-            totals.record(call)
-            stored.record(call)
-
     agent = Agent(
-        build_llm(settings, Both()),
+        build_llm(settings, Fanout(totals, DatabaseRecorder(engine))),
         DatabaseSearch(engine, build_retriever(args.strategy, settings)),
         build_verifier(settings),
     )
@@ -232,6 +250,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _search(args)
     if args.command == "ask":
         return _ask(args)
+    if args.command == "serve":
+        return _serve(args)
     if args.command == "ingest":
         if args.stage:
             return _ingest([args.stage], args.years or args.pipeline_years)

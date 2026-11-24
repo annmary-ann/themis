@@ -77,3 +77,11 @@ def test_unknown_strategy() -> None:
 
 def test_cli_offers_exactly_the_strategies() -> None:
     assert SEARCH_STRATEGIES == STRATEGIES
+
+
+def test_settings_offer_exactly_the_strategies() -> None:
+    from typing import get_args
+
+    from themis.config import SearchStrategy
+
+    assert get_args(SearchStrategy) == STRATEGIES

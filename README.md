@@ -88,6 +88,17 @@ The agent needs `langgraph`, which some locked-down Windows machines can't load 
 
 Every call is logged to the `llm_calls` table with its purpose, tokens, cost and latency. `THEMIS_LLM_CACHE=read-write` reuses earlier replies. `replay` never calls a model, which is what CI uses.
 
+### API
+
+```bash
+uv run poe api        # http://localhost:8000/docs (needs `poe up` and an ingested corpus)
+curl -N -X POST localhost:8000/ask -H 'content-type: application/json' \
+  -d '{"question": "Can an undertrial get bail after years in jail?", "audience": "student"}'
+curl 'localhost:8000/search?q=anticipatory%20bail&statute=crpc&section=438&year_from=2018'
+```
+
+`POST /ask` streams server-sent events: a `status` event as each agent step finishes, then `answer`, `citations` and a `final` event that holds everything. The draft itself is never streamed, because nothing reaches the reader before the citation verifier has checked it ([ADR-0014](docs/adr/0014-stream-progress-not-drafts.md)). Every citation links to `/paragraphs/{id}`. `/judgments/{id}` and `/judgments/{id}/paragraphs/{n}` open judgments and numbered paragraphs. `/readyz` returns 503 until the database and the language model can both be reached.
+
 ### Searching
 
 ```bash
