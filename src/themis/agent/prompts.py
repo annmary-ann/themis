@@ -113,7 +113,9 @@ def draft(question: str, audience: Audience, passages: Sequence[Passage]) -> lis
             f"{SCOPE} Answer the question using only the sources below. "
             f"{STYLES[audience]} After every sentence that states the law or a fact from "
             "a source, cite it as [S1], [S2] and so on. Never cite a source for something "
-            "it doesn't say, and don't use outside knowledge. If the sources only partly "
+            "it doesn't say, and don't use outside knowledge. Every sentence is checked "
+            "against the paragraphs it cites and removed if they don't support it, so keep "
+            "each sentence to what its sources say. If the sources only partly "
             "answer the question, say what they do and don't settle.",
         ),
         Message("user", f"Question: {question}\n\nSources:\n\n{_sources(passages)}"),

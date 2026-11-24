@@ -9,12 +9,14 @@ pytest.importorskip(
     exc_type=ImportError,
 )
 
+from tests.fakes import OverlapNLI
 from themis.agent.graph import Agent, AgentConfig, _resolve_citations
 from themis.agent.state import Passage
 from themis.llm.base import Message, Params
 from themis.llm.fake import FakeProvider
 from themis.llm.wrappers import MemoryRecorder, Recording
 from themis.retrieval.base import SearchFilters
+from themis.verify.verifier import Verifier
 
 ARREST = Passage(
     1, "[A v. State, 2022 INSC 1, para 20]", "Section 41 lets police arrest without warrant."
@@ -23,6 +25,10 @@ REASONS = Passage(
     2, "[A v. State, 2022 INSC 1, para 21]", "The officer must record reasons for arrest."
 )
 NOISE = Passage(3, "[B v. C, 2022 INSC 2, para 9]", "The appeal is dismissed with costs.")
+GOOD_DRAFT = (
+    "Section 41 lets police arrest without a warrant [S1]. "
+    "The officer must record reasons for the arrest [S2]."
+)
 
 
 def scripted(
@@ -31,13 +37,16 @@ def scripted(
     years: tuple[int, int] | None = None,
     queries: Sequence[Sequence[str]] = (["arrest without warrant section 41"],),
     grades: Sequence[Sequence[str]] = (["S1", "S2"],),
-    draft: str = "Police may arrest without a warrant [S1], but must record reasons [S2].",
+    draft: str = GOOD_DRAFT,
+    judge: bool = False,
 ) -> Callable[[Sequence[Message], Params], str]:
     """A model that answers each step from a script, picked by the step's system prompt."""
     queue = {"rewrite": list(queries), "grade": list(grades)}
 
     def reply(messages: Sequence[Message], _params: Params) -> str:
         system = messages[0].content
+        if "support the sentence" in system:
+            return json.dumps({"supported": judge, "reason": "scripted"})
         if "in scope" in system:
             year_from, year_to = years or (None, None)
             return json.dumps({"in_scope": in_scope, "reason": "about arrest",
@@ -64,7 +73,7 @@ class FakeSearch:
 def agent(reply, search: FakeSearch, **config: int) -> tuple[Agent, MemoryRecorder]:  # type: ignore[no-untyped-def]
     recorder = MemoryRecorder()
     llm = Recording(FakeProvider(reply), recorder)
-    return Agent(llm, search, AgentConfig(**config)), recorder
+    return Agent(llm, search, Verifier(OverlapNLI()), AgentConfig(**config)), recorder
 
 
 def test_answers_with_citations_mapped_to_paragraphs() -> None:
@@ -78,6 +87,11 @@ def test_answers_with_citations_mapped_to_paragraphs() -> None:
     assert result.citations[0].anchor == ARREST.anchor
     assert result.queries == ["arrest without warrant section 41"]
     assert [c.purpose for c in recorder.calls] == ["classify", "rewrite", "grade", "draft"]
+    assert [(c.label, c.method, c.supported) for c in result.checks] == [
+        ("S1", "nli", True),
+        ("S2", "nli", True),
+    ]
+    assert result.text == GOOD_DRAFT
 
 
 def test_out_of_scope_questions_are_declined_without_searching() -> None:
@@ -94,7 +108,7 @@ def test_out_of_scope_questions_are_declined_without_searching() -> None:
 def test_too_little_relevant_triggers_one_rewrite_and_keeps_what_was_found() -> None:
     search = FakeSearch({"q1": [ARREST, NOISE], "q2": [REASONS, NOISE]})
     reply = scripted(queries=[["q1"], ["q2"]], grades=[["S1"], ["S1"]],
-                     draft="Arrest needs reasons [S1] [S2].")  # fmt: skip
+                     draft=GOOD_DRAFT)  # fmt: skip
     themis, _ = agent(reply, search)
 
     result = themis.ask("When can police arrest?")
@@ -143,12 +157,56 @@ def test_citations_to_sources_never_given_are_removed() -> None:
     assert dropped == 1
 
 
+def test_planted_fake_citations_never_reach_the_answer() -> None:
+    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    draft = (
+        f"{GOOD_DRAFT} Bail is a right in every case [S7]. "
+        "The court awarded ten lakh rupees as compensation [S1]. Arrests are always illegal."
+    )
+    themis, _ = agent(scripted(draft=draft), search)
+
+    result = themis.ask("Can the police arrest someone without a warrant?")
+
+    assert result.status == "answered"
+    assert result.text == GOOD_DRAFT
+    assert [c.paragraph_id for c in result.citations] == [1, 2]
+    assert {c.method for c in result.checks if not c.supported} == {"existence", "nli", "uncited"}
+    assert result.reason == "removed 3 unsupported sentence(s); removed 2 unsupported citation(s)"
+
+
+def test_declines_when_verification_leaves_nothing() -> None:
+    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    draft = "The court awarded ten lakh rupees [S1]. Bail is a right [S9]."
+    themis, recorder = agent(scripted(draft=draft), search)
+
+    result = themis.ask("Can the police arrest someone without a warrant?")
+
+    assert result.status == "declined"
+    assert result.citations == []
+    assert "won't answer" in result.text
+    assert "draft was supported" in result.reason
+    assert len(result.checks) == 2  # kept for evals even though nothing is shown
+    assert recorder.calls[-1].purpose == "draft"
+
+
+def test_uncertain_sentences_are_judged_by_the_model_and_recorded_as_verify() -> None:
+    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    draft = "Police may arrest for any offence whatsoever without a warrant [S1]."
+    themis, recorder = agent(scripted(draft=draft, judge=False), search)
+
+    result = themis.ask("Can the police arrest someone without a warrant?")
+
+    assert result.status == "declined"
+    assert [c.purpose for c in recorder.calls][-1] == "verify"
+    assert result.checks[0].method == "judge"
+
+
 def test_graph_diagram_has_every_step() -> None:
     themis, _ = agent(scripted(), FakeSearch({}))
 
     diagram = themis.mermaid()
 
-    for node in ("classify", "rewrite", "retrieve", "grade", "draft", "decline"):
+    for node in ("classify", "rewrite", "retrieve", "grade", "draft", "verify", "decline"):
         assert node in diagram
 
 
@@ -156,7 +214,10 @@ def test_graph_diagram_has_every_step() -> None:
 def test_audience_changes_only_the_draft_prompt(audience: str) -> None:
     provider = FakeProvider(scripted())
     search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
-    Agent(Recording(provider, MemoryRecorder()), search).ask("Arrest?", audience)  # type: ignore[arg-type]
+    Agent(Recording(provider, MemoryRecorder()), search, Verifier(OverlapNLI())).ask(
+        "Arrest?",
+        audience,  # type: ignore[arg-type]
+    )
 
     draft_system = provider.calls[-1][0][0].content
     assert "[S1]" in draft_system  # the citation rule is the same for everyone

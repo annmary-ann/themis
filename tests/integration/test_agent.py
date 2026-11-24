@@ -10,6 +10,7 @@ from sqlalchemy import Engine, insert, text
 
 pytest.importorskip("langgraph.graph", exc_type=ImportError)
 
+from tests.fakes import OverlapNLI
 from themis.agent.graph import Agent
 from themis.agent.search import DatabaseSearch
 from themis.db import make_engine
@@ -19,6 +20,7 @@ from themis.llm.fake import FakeProvider
 from themis.llm.wrappers import MemoryRecorder, Recording
 from themis.retrieval.fulltext import FullTextRetriever
 from themis.storage.tables import judgments, paragraphs
+from themis.verify.verifier import Verifier
 
 pytestmark = [
     pytest.mark.integration,
@@ -80,13 +82,17 @@ def model(messages: Sequence[Message], _params: Params) -> str:
         relevant = [f"S{i}" for i in range(1, 4) if f"[S{i}]" in sources and "dismissed" not in
                     sources.split(f"[S{i}]")[1].split("[S")[0]]  # fmt: skip
         return json.dumps({"relevant": relevant})
-    return "Bail is the rule for undertrials [S1], and long detention requires release [S2]."
+    return (
+        "Bail is the rule and jail the exception for an undertrial prisoner [S1]. "
+        "An undertrial held for years without trial must be released on bail [S2]."
+    )
 
 
 def test_answers_a_question_end_to_end_with_citations(engine: Engine) -> None:
     agent = Agent(
         Recording(FakeProvider(model), MemoryRecorder()),
         DatabaseSearch(engine, FullTextRetriever()),
+        Verifier(OverlapNLI()),
     )
 
     result = agent.ask("Can an undertrial get bail after years in jail?")

@@ -78,7 +78,7 @@ Answers (M3) go through one interface, chosen with `THEMIS_LLM_PROVIDER` (ADR-00
 - **`hosted`**: a paid API. The vendor isn't chosen yet.
 - **`fake`**: scripted replies, for tests and for running without a model.
 
-Ask a question (the agent, #18): it classifies the question, writes search queries, retrieves and grades paragraphs (retrying once with new queries if too little is relevant), then drafts an answer that cites them, or declines:
+Ask a question (the agent, #18): it classifies the question, writes search queries, retrieves and grades paragraphs (retrying once with new queries if too little is relevant), then drafts an answer that cites them. The citation verifier (#19, [ADR-0004](docs/adr/0004-citation-verification-gate.md)) then checks every sentence. A citation to a source the draft wasn't given is removed. A local NLI model scores whether each cited paragraph supports its sentence, and the LLM judges only the uncertain middle. Unsupported sentences are removed whole, and if none is left, Themis declines:
 
 ```bash
 uv run poe cli ask 'Can an undertrial get bail after years in jail?' --audience student
