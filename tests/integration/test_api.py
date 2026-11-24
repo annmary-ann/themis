@@ -224,7 +224,7 @@ def test_a_query_past_the_statement_timeout_is_a_504() -> None:
     engine = make_engine(statement_timeout_ms=100)
     services = Services(
         engine=engine,
-        retriever=lambda _name: Slow(),  # type: ignore[arg-type,return-value]
+        retriever=lambda _name: Slow(),
         agent=lambda _r: None,  # type: ignore[arg-type,return-value]
         paragraph_refs=lambda _ids: {},
     )
