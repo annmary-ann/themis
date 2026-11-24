@@ -26,12 +26,14 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
+from pathlib import Path as FilePath
 from typing import Annotated, Any
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import Engine, text
 
 from themis import __version__
@@ -74,6 +76,15 @@ class Services:
 
 _bearer = HTTPBearer(auto_error=False, description="Authorization: Bearer <API key>")
 _api_key = APIKeyHeader(name="X-API-Key", auto_error=False, description="Or send the key here")
+STATIC = FilePath(__file__).parent / "static"
+# The page loads only its own script and styles and talks only to this API.
+PAGE_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; "
+    "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+    "form-action 'self'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
 PROBLEMS: dict[int | str, dict[str, Any]] = {
     401: {"model": schemas.Problem, "description": "Missing or unknown API key"},
     413: {"model": schemas.Problem, "description": "Request body too large"},
@@ -120,6 +131,13 @@ def create_app(services: Services) -> FastAPI:
 
     asking = [Depends(guard(RateLimiter(policy.ask_per_minute)))]
     reading = [Depends(guard(RateLimiter(policy.reads_per_minute)))]
+
+    @app.get("/", include_in_schema=False)
+    def page() -> FileResponse:
+        """The demo page (#22): ask, watch the steps, open every citation."""
+        return FileResponse(STATIC / "index.html", headers=PAGE_HEADERS)
+
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     @app.get("/healthz", response_model=schemas.Health, tags=["health"])
     def healthz() -> schemas.Health:

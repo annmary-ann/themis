@@ -211,3 +211,33 @@ def test_the_openapi_page_documents_every_endpoint() -> None:
     assert "text/event-stream" in spec["paths"]["/ask"]["post"]["responses"]["200"]["content"]
     assert "never streamed" in spec["paths"]["/ask"]["post"]["responses"]["200"]["description"]
     assert client().get("/docs").status_code == 200
+
+
+def test_the_demo_page_is_served_with_a_strict_content_security_policy() -> None:
+    from themis.api.security import Policy
+
+    c = client(policy=Policy(keys=frozenset({"k" * 20})))  # the page itself needs no key
+
+    page = c.get("/")
+    script = c.get("/static/app.js")
+    styles = c.get("/static/app.css")
+
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")
+    csp = page.headers["content-security-policy"]
+    assert "script-src 'self'" in csp
+    assert "unsafe-inline" not in csp
+    assert '<script src="/static/app.js" defer></script>' in page.text
+    assert script.status_code == 200
+    assert "javascript" in script.headers["content-type"]
+    assert styles.status_code == 200
+    assert "/" not in c.get("/openapi.json").json()["paths"]
+
+
+def test_the_page_never_inserts_server_text_as_html() -> None:
+    from pathlib import Path
+
+    script = Path("src/themis/api/static/app.js").read_text(encoding="utf-8")
+
+    for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+        assert sink not in script
