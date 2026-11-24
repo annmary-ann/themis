@@ -21,3 +21,10 @@ class Check:
     supported: bool
     entailment: float | None = None
     reason: str = ""
+    # Checked against a neighbouring sentence's citation because it had none (#65)
+    inherited: bool = False
+
+    @property
+    def cites(self) -> bool:
+        """A citation the draft itself made (not borrowed for an uncited sentence)."""
+        return self.label is not None and not self.inherited

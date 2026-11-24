@@ -110,3 +110,17 @@ def test_support_inside_a_long_paragraph_is_found(nli: OnnxNLI, supported: str) 
 )
 def test_reversed_or_invented_claims_are_still_rejected(nli: OnnxNLI, unsupported: str) -> None:
     assert best_entailment(nli, LONG, unsupported).entailment < 0.7
+
+
+def test_an_attributed_claim_is_checked_without_its_attribution(nli: OnnxNLI) -> None:
+    source = Passage(1, "[A v. B, 2022 INSC 1, para 17]", LONG)
+    draft = (
+        "The court held that prolonged incarceration of an undertrial without a trial in sight "
+        "violates the right to a speedy trial under Article 21 [S1]. The court further "
+        "clarified that the gravity of the charge alone justifies indefinite detention [S1]."
+    )
+
+    result = Verifier(nli).verify(draft, [source], FakeProvider([]))
+
+    assert result.text.startswith("The court held that prolonged incarceration")
+    assert "gravity of the charge alone justifies" not in result.text  # reversed: still out

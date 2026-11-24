@@ -319,7 +319,7 @@ def progress(step: str, update: AgentState) -> dict[str, Any]:
             return {"message": "Drafted an answer; checking every citation"}
         case "verify":
             checks = update.get("checks", [])
-            cited = [c for c in checks if c.label is not None]
+            cited = [c for c in checks if c.cites]
             supported = sum(1 for c in cited if c.supported)
             return {
                 "message": f"{supported} of {len(cited)} citations are supported",

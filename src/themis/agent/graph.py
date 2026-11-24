@@ -265,7 +265,7 @@ def _log(verified: Verified, elapsed_ms: float) -> None:
         extra={
             "kept": verified.kept,
             "removed": len(verified.removed),
-            "citations_checked": sum(1 for c in checks if c.label is not None),
+            "citations_checked": sum(1 for c in checks if c.cites),
             "citations_removed": verified.citations_removed,
             "fabricated": sum(1 for c in checks if c.method == "existence"),
             "judge_calls": sum(1 for c in checks if c.method == "judge"),
@@ -307,7 +307,7 @@ def _resolve_citations(text: str, sources: list[Passage]) -> tuple[str, list[Cit
 def _step_attributes(update: AgentState) -> dict[str, Any]:
     """Counts a trace should show for a step; never the question or answer text."""
     checks = update.get("checks", [])
-    cited = [c for c in checks if c.label is not None]
+    cited = [c for c in checks if c.cites]
     result = update.get("result")
     return {
         "themis.in_scope": update.get("in_scope"),

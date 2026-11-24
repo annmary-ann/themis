@@ -34,7 +34,7 @@ _SOURCE = re.compile(r"\[S(\d+)\] [^\n]*\n([^\n]+)")
 def extractive(messages: Sequence[Message], _params: Params) -> str:
     system, user = messages[0].content, messages[-1].content
     if "in scope" in system:
-        return json.dumps({"in_scope": True, "reason": "preview", "year_from": None,
+        return json.dumps({"category": "indian_law", "reason": "preview", "year_from": None,
                            "year_to": None})  # fmt: skip
     if "search queries" in system:
         return json.dumps({"queries": [user]})

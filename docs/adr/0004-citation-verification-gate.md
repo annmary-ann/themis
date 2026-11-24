@@ -45,3 +45,23 @@ The verifier is not configurable per request. No audience, flag or provider can 
 - **Results.** Every decision is a `Check` (sentence, label, paragraph, method `existence`/`uncited`/`quote`/`nli`/`joint`/`judge`, entailment, reason). `AgentResult.checks` carries them whether the agent answers or declines, for the eval harness. The `themis.verify` logger writes one `verified` event per answer (kept, removed, fabricated, judge calls, ms) and one `check` event per decision at DEBUG. Judge calls are recorded in `llm_calls` with purpose `verify`.
 - **Tests.** Seven kinds of planted fake citation are each caught, alone and all in one draft: a missing source, `[S0]`, the wrong source, an invented holding, an overstated holding, a real citation next to a fake one, and an uncited claim. The real citations in the same draft survive. The unit tests use a word-overlap stand-in for the model. `THEMIS_RUN_MODEL=1` runs the same cases against the real model.
 - **Known limits.** The model reads each drafted sentence on its own, so a sentence that leans on the previous one ("This applies only to ...") can fail even when the paragraph supports it. That costs an answer some text but never adds an unsupported claim. The joint check keeps every cited label, even one that contributes little.
+
+## Changes from the first answer evals (#65, 24 Nov 2026)
+
+The first real runs with qwen2.5:3b (#24) showed the gate discarding correct answers. It never let an unsupported sentence through, but it removed supported ones. Three causes, three changes, none of which relax the check itself:
+
+- **Citation formats.** Asked to cite every sentence, the model wrote `[S1, para 27]` and `[S1, S2]`. Only `[S1]` was recognised, so those sentences counted as uncited. Drafts are now normalised first (`normalise_citations`). Brackets that don't start with a source label, like "[2022] 3 SCR 101", are left alone.
+- **Attributions.** Answers say "The court held that …", but the paragraph is the court speaking and never says "the court held". On a real paragraph, the NLI model scored "The court emphasized that the proviso mandates a compelling obligation …" at 0.05, and the same claim without the attribution at 0.99. "The court further clarified that the proviso is not merely directory" went from 0.01 to 0.97. A reversed claim ("the proviso is only directory") stayed at 0.035. The checker now tests the claim without a leading *generic* attribution (`unattributed`: "The court held that", "The Supreme Court further clarified that", …). The reader still sees the sentence as written. Attributions that name a case ("In Arnesh Kumar v. State, the court held that …") are **not** stripped: stripping them would let a claim pinned on the wrong case pass whenever the claim itself is in the paragraph.
+- **One citation for several sentences.** A sentence with no citation of its own is checked against the citation of the nearest cited sentence in the same line, or the previous one. It never borrows across lines. The check is identical, so a borrowed citation can keep a supported sentence but cannot keep an unsupported one. If it passes, the sentence is shown with that citation. Borrowed checks carry `inherited: true` and don't count as the draft's own citations in the metrics.
+
+Together with a stricter drafting prompt (one citation per sentence, with an example) and a four-way scope check, this changed the questions re-run:
+- **s04** (PC Act sanction period): declined → answered with the holding, 10 of 16 citations verified.
+- **k13** (victims' right to be heard): the direct answer and the victim-vs-informant point now survive.
+- **k07** (football federation administrators): wrongly out of scope → answered.
+
+The full baseline will measure the effect across all 100 questions.
+
+Still open after these changes, found in the same re-runs:
+- **Uncited drafts.** c02 still came back with no citations at all. The prompt helps but doesn't guarantee citations.
+- **Case misattribution passes NLI.** c05 kept "The court in Palvinder Kaur and Hanumant held that … hostile witnesses …", but the paragraph *distinguished* those cases and took the rule from Mrinal Das. The NLI model checks the proposition, not who said it. A deterministic check that a named case is the one the paragraph relies on, not one it distinguishes, is a candidate follow-up.
+- **Anchors copied into the text.** In c05 the model copied pieces of source anchors into its sentences ("OF DELHI), 2022 INSC 1280, para 67 further held …").

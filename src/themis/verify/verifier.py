@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from pydantic import BaseModel, Field
 
@@ -65,7 +65,7 @@ class Verified:
 
     @property
     def citations_removed(self) -> int:
-        return sum(1 for c in self.checks if c.label is not None and not c.supported)
+        return sum(1 for c in self.checks if c.cites and not c.supported)
 
 
 class Judgement(BaseModel):
@@ -112,17 +112,22 @@ class Verifier:
         """Check every sentence of ``draft`` against the ``sources`` it was written from.
         ``judge`` decides only the sentences whose NLI score is uncertain."""
         result = Verified(text="", kept=0)
+        draft = normalise_citations(draft)
         blocks: list[str] = []
         for block in re.split(r"\n\s*\n", draft.strip()):
             lines: list[str] = []
             for line in block.splitlines():
                 bullet = _BULLET.match(line)
                 prefix = bullet.group(1) if bullet else ""
+                sentences = split_sentences(line[len(prefix) :])
+                own = [_labels(s) for s in sentences]
                 kept = [
                     checked
-                    for sentence in split_sentences(line[len(prefix) :])
-                    if (checked := self._sentence(sentence, sources, judge, result))
-                ]
+                    for i, sentence in enumerate(sentences)
+                    if (checked := self._sentence(
+                        sentence, sources, judge, result, [] if own[i] else _neighbour(own, i)
+                    ))
+                ]  # fmt: skip
                 if kept:
                     lines.append(prefix + " ".join(kept))
             if lines:
@@ -131,25 +136,38 @@ class Verifier:
         return result
 
     def _sentence(
-        self, sentence: str, sources: Sequence[Passage], judge: LLMProvider, out: Verified
+        self,
+        sentence: str,
+        sources: Sequence[Passage],
+        judge: LLMProvider,
+        out: Verified,
+        borrowed: Sequence[str] = (),
     ) -> str:
-        """The sentence with only its supported citations, or "" if it's removed."""
+        """The sentence with only its supported citations, or "" if it's removed.
+
+        A sentence without a citation of its own is checked against ``borrowed``: the
+        citation of the nearest cited sentence in its line (#65). Small models often
+        cite once after several sentences. The check is the same, so a borrowed citation
+        can keep a supported sentence but never lets an unsupported one through."""
         claim = _claim(sentence)
-        labels = list(dict.fromkeys(f"S{n}" for n in CITE.findall(sentence)))
+        labels = _labels(sentence)
+        inherited = False
         if not labels:
             meta = bool(_LIMITS.search(claim))
-            reason = "says what the sources don't settle" if meta else "no citation"
-            out.checks.append(Check(claim, None, None, "uncited", meta, reason=reason))
-            if not meta:
-                out.removed.append(claim)
-            return claim if meta else ""
+            if meta or not borrowed:
+                reason = "says what the sources don't settle" if meta else "no citation"
+                out.checks.append(Check(claim, None, None, "uncited", meta, reason=reason))
+                if not meta:
+                    out.removed.append(claim)
+                return claim if meta else ""
+            labels, inherited = list(borrowed), True
 
         given: dict[str, Passage] = {}
         for label in labels:
             number = int(label[1:])
             if 1 <= number <= len(sources):
                 given[label] = sources[number - 1]
-            else:
+            elif not inherited:  # a borrowed fabricated label was reported where it was made
                 reason = "cites a source the draft wasn't given"
                 out.checks.append(Check(claim, label, None, "existence", False, reason=reason))
 
@@ -164,12 +182,20 @@ class Verifier:
                     for label, p in given.items()
                 ]
                 supported = set(given)
+        if inherited:
+            note = "citation borrowed from a neighbouring sentence"
+            decided = [
+                replace(c, inherited=True, reason=f"{c.reason}; {note}" if c.reason else note)
+                for c in decided
+            ]
         out.checks.extend(decided)
 
         if not supported:
             out.removed.append(claim)
             return ""
         out.kept += 1
+        if inherited:  # show the reader the citation the sentence was checked against
+            return _with_citations(claim, [label for label in labels if label in supported])
         return _keep_only(sentence, supported)
 
     def _support(
@@ -192,16 +218,17 @@ class Verifier:
     ) -> Check:
         premise = "\n\n".join(p.text for p in passages)
         paragraph_id = passages[0].paragraph_id if len(passages) == 1 else None
-        if is_quote(claim, passages):
+        tested = unattributed(claim)  # what the paragraph must support (#65)
+        if is_quote(claim, passages) or is_quote(tested, passages):
             reason = "whole sentences of the cited paragraph, word for word"
             return Check(claim, label, paragraph_id, "quote", True, reason=reason)
-        score = best_entailment(self.nli, premise, claim).entailment
+        score = best_entailment(self.nli, premise, tested).entailment
         if score >= self.pass_at or score < self.fail_below:
             return Check(claim, label, paragraph_id, "nli", score >= self.pass_at, score)
         judgement, _ = structured(
             judge,
             [Message("system", JUDGE_SYSTEM),
-             Message("user", f"Paragraphs:\n{premise}\n\nSentence:\n{claim}")],
+             Message("user", f"Paragraphs:\n{premise}\n\nSentence:\n{tested}")],
             Judgement,
         )  # fmt: skip
         return Check(claim, label, paragraph_id, "judge", judgement.supported, score,
@@ -234,3 +261,69 @@ def is_quote(claim: str, passages: Sequence[Passage], max_sentences: int = 3) ->
                 if run == wanted:
                     return True
     return False
+
+
+def _labels(sentence: str) -> list[str]:
+    return list(dict.fromkeys(f"S{n}" for n in CITE.findall(sentence)))
+
+
+def _neighbour(own: Sequence[list[str]], index: int) -> list[str]:
+    """The citation of the next cited sentence in the line, else of the previous one."""
+    for labels in own[index + 1 :]:
+        if labels:
+            return labels
+    for labels in reversed(own[:index]):
+        if labels:
+            return labels
+    return []
+
+
+def _with_citations(claim: str, labels: Sequence[str]) -> str:
+    """'It was held.' + [S2] -> 'It was held [S2].'"""
+    body = claim.rstrip()
+    end = len(body.rstrip(".!?"))
+    markers = " ".join(f"[{label}]" for label in labels)
+    return f"{body[:end]} {markers}{body[end:]}"
+
+
+_BRACKET = re.compile(r"\[([^\[\]]*)\]")
+_LEADING_LABEL = re.compile(r"\s*S\d+\b")
+
+
+def normalise_citations(draft: str) -> str:
+    """Rewrite the citation forms models actually produce as plain markers (#65):
+    "[S1, para 27]" -> "[S1]", "[S1, S3]" -> "[S1] [S3]". Brackets that don't start
+    with a source label ("[2022] 3 SCR 101") are left alone."""
+
+    def plain(match: re.Match[str]) -> str:
+        inside = match.group(1)
+        if not _LEADING_LABEL.match(inside):
+            return match.group(0)
+        labels = dict.fromkeys(re.findall(r"\bS(\d+)\b", inside))
+        return " ".join(f"[S{n}]" for n in labels)
+
+    return _BRACKET.sub(plain, draft)
+
+
+# Generic attributions only. "In Arnesh Kumar v. State, the court held that ..." keeps
+# its case name in the checked text: stripping it would let a claim pinned on the wrong
+# case pass whenever the claim itself is in the paragraph (#65).
+_ATTRIBUTION = re.compile(
+    r"^(?:the\s+|this\s+)?(?:supreme\s+|apex\s+|high\s+)?(?:court|bench|judgment|it)\s+"
+    r"(?:(?:also|further|has|had|then|rightly|categorically|specifically)\s+)*"
+    r"(?:held|observed|noted|emphasi[sz]ed|clarified|stated|found|ruled|said|explained|"
+    r"reiterated|concluded|opined|pointed\s+out|made\s+(?:it\s+)?clear|recognised|"
+    r"recognized|declared|laid\s+down)\s+(?:that\s+)?",
+    re.IGNORECASE,
+)
+
+
+def unattributed(claim: str) -> str:
+    """The claim without "The court held that ...": the paragraph is the court speaking,
+    so it states the point itself, and the small NLI model scores the attribution as an
+    unsupported addition (0.05 with it, 0.99 without, on a real paragraph; #65). The
+    reader still sees the sentence as written."""
+    stripped = _ATTRIBUTION.sub("", claim, count=1).strip()
+    if stripped == claim.strip() or len(stripped.split()) < 3:
+        return claim
+    return stripped[0].upper() + stripped[1:]
