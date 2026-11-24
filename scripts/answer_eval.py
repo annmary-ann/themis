@@ -101,7 +101,11 @@ def ask(services: Any, question: answers.Question) -> answer_eval.Record:
         draft=draft,
         cited=sorted(keys[i] for i in final_ids),
         draft_cited=sorted(keys[i] for i in draft_ids),
-        sources=sorted(keys[i] for i in source_ids),
+        sources=[keys[p.paragraph_id] for p in sources],  # in S1, S2 ... order
+        given=[
+            {"label": f"S{n}", "key": keys[p.paragraph_id], "anchor": p.anchor, "text": p.text}
+            for n, p in enumerate(sources, start=1)
+        ],
         citations_checked=len(cited),
         citations_supported=sum(1 for c in cited if c.supported),
         sentences_removed=removed_sentences(result.checks),
