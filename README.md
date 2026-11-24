@@ -20,7 +20,7 @@ Full design: [`docs/architecture.md`](docs/architecture.md). Key decisions are r
 - **Retrieval:** hybrid full-text and vector search in Postgres with pgvector, plus a reranker
 - **Agent:** LangGraph pipeline that drafts answers with inline citations and verifies every one
 - **API:** FastAPI with streaming answers
-- **Quality:** evaluation sets for retrieval and answers, gated in CI
+- **Quality:** evaluation sets for retrieval and answers ([docs/evals.md](docs/evals.md)), gated in CI
 - **Observability:** OpenTelemetry tracing for every request, retrieval call and model call
 
 ## License
