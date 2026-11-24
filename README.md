@@ -139,3 +139,12 @@ Four strategies, all with the same filters:
 `uv run poe bench-search [--strategy vector|hybrid|hybrid-rerank]` measures latency over the loaded corpus. p95 over 2015-2024: full-text 17 ms, vector 45 ms, hybrid 86 ms, hybrid-rerank 1.52 s (laptop CPU).
 
 `uv run poe test-integration` uses a separate `themis_test` database, so it never touches the data you've loaded.
+
+### Evaluating answers
+
+```bash
+uv run poe eval-answers run --sample 20   # a stratified subset; drop --sample for all 100
+uv run poe eval-answers report <run-id>   # re-score a saved run
+```
+
+This scores the agent against the 100-question answer set ([docs/evals.md](docs/evals.md)). Measured: whether it answers or declines correctly, key points covered, citation precision and recall against gold paragraphs, groundedness, latency and cost. Every metric is computed for the raw draft and for the verified answer, which shows what the citation verifier changes. Runs resume where they stopped. **No baseline yet:** first runs with the local 3B model are in [docs/results.md](docs/results.md), and they show the model often citing per paragraph or not at all, so the verifier discards correct text.

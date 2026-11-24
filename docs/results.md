@@ -66,3 +66,44 @@ By audience (nDCG@10): hybrid-rerank 0.718 general / 0.803 student / 0.683 pract
 - **Only 2022:** the decade isn't embedded yet, so this says nothing about cross-year search.
 - **Pool depth 10:** Recall@20 is understated for strategies whose ranks 11-20 weren't pooled (see Judged@20).
 - **Same author for questions and grades:** the 25 known-item seeds limit this, since their gold was fixed before any search.
+
+## Answers (#24): harness ready, baseline not yet run
+
+**Question:** how often does Themis answer correctly, with correct citations, and decline when it should? And what does the citation verifier change?
+
+### How it's measured
+
+`uv run poe eval-answers run [--sample N]` asks the questions of the answer set ([docs/evals.md](evals.md)) through the same agent the API uses. It saves one record per question (resumable) and writes `scores.json` and `report.md` under `.cache/evals/answers/<run>/`. `report <run>` re-scores a saved run. Everything is local: the configured model, the dev database, and the verifier's NLI model.
+
+| Metric | Meaning |
+|---|---|
+| Answered / wrongly declined / correctly declined | Behaviour on the 85 answerable and the 15 decline questions |
+| Key points covered | Share of a question's key points the answer entails, scored by the local NLI model (entailment ≥ 0.5). A proxy for answer quality: an answer can make a point in words the model misses |
+| Citation precision vs gold | Share of cited paragraphs that are gold. A **lower bound**: gold isn't exhaustive, so a correct citation outside gold counts against it. Also reported at judgment level |
+| Citation recall vs gold | Share of gold paragraphs (and gold judgments) cited. A wrong decline scores 0 |
+| Draft vs final | The same metrics on the model's raw draft, as if shipped without the verifier, and on the verified answer: the "with and without the verifier" comparison |
+| Groundedness | Share of the draft's citations the verifier found supported; sentences removed per answer; citations to sources never given |
+| Cost | Latency p50/p95, model calls, tokens and cost per question |
+
+LangSmith export (optional in #24) is left out on purpose: it would send questions, answers and judgments to an outside service, and nothing needs it yet.
+
+### First runs (24 Nov 2026, qwen2.5:3b on a laptop CPU): not a baseline
+
+These are **partial runs, not results**. They show the harness working end to end and point at what to fix first.
+
+- **Smoke run (3 questions):**
+  - The out-of-scope question was declined in 19 s.
+  - k13 (victims' right to be heard) was answered, but the verifier removed 4 of its sentences, including the direct "yes" and the victim-vs-informant point. Key points covered fell from 50% (draft) to 0% (final).
+  - s04 (the Section 19 PC Act sanction period) was **declined although its draft was correct**: it stated the holding and cited the gold judgment. The model put one citation after each group of sentences, and the verifier removes every uncited sentence.
+- **20-question stratified run, stopped after 7 when the laptop ran out of memory:**
+  - 1 answered (3 of 5 citations verified).
+  - 3 declined because the draft cited nothing.
+  - 2 wrongly classified as out of scope in about 8 s; the classifier's own reason said the question could be answered.
+  - 1 model timeout once memory ran short. Answers took 3-8 minutes each.
+
+What this says:
+1. The verifier never let an unsupported sentence through. With this model it mostly discards correct text, because the model cites per paragraph or not at all.
+2. The 3B model's scope check is unreliable.
+3. Under memory pressure a 100-question run is impractical on this laptop alongside other work.
+
+Fixes for (1) and (2) come next, and will be measured against the first full baseline once it can run with memory to spare.
