@@ -34,6 +34,7 @@ from themis import tracing
 from themis.agent.state import Passage
 from themis.config import Settings
 from themis.llm.base import LLMProvider, Message, structured
+from themis.verify.cases import case_problem
 from themis.verify.checks import Check
 from themis.verify.nli import NLIModel, best_entailment
 from themis.verify.sentences import normalise, split_sentences
@@ -154,7 +155,9 @@ class Verifier:
         inherited = False
         if not labels:
             meta = bool(_LIMITS.search(claim))
-            if meta or not borrowed:
+            # The model's own conclusions ("Therefore, ...") aren't something a source
+            # states, so they never borrow a citation (#67).
+            if meta or not borrowed or _CONCLUSION.match(claim):
                 reason = "says what the sources don't settle" if meta else "no citation"
                 out.checks.append(Check(claim, None, None, "uncited", meta, reason=reason))
                 if not meta:
@@ -171,10 +174,12 @@ class Verifier:
                 reason = "cites a source the draft wasn't given"
                 out.checks.append(Check(claim, label, None, "existence", False, reason=reason))
 
-        decided = [self._support(claim, label, [p], judge) for label, p in given.items()]
+        decided = [
+            self._support(claim, label, [p], judge, strict=inherited) for label, p in given.items()
+        ]
         supported = {c.label for c in decided if c.supported and c.label}
         if not supported and len(given) > 1:
-            joint = self._support(claim, None, list(given.values()), judge)
+            joint = self._support(claim, None, list(given.values()), judge, strict=inherited)
             if joint.supported:
                 reason = joint.reason or "supported by its cited sources together"
                 decided = [
@@ -199,13 +204,18 @@ class Verifier:
         return _keep_only(sentence, supported)
 
     def _support(
-        self, claim: str, label: str | None, passages: list[Passage], judge: LLMProvider
+        self,
+        claim: str,
+        label: str | None,
+        passages: list[Passage],
+        judge: LLMProvider,
+        strict: bool = False,
     ) -> Check:
         """One citation's decision, in its own span (#26): label, method, entailment."""
         attributes: tracing.Attributes = {"themis.label": label or "joint",
                                           "themis.sources": len(passages)}  # fmt: skip
         with tracing.span("verify.citation", attributes) as span:
-            check = self._decide(claim, label, passages, judge)
+            check = self._decide(claim, label, passages, judge, strict)
             tracing.annotate(
                 span,
                 {"themis.method": check.method, "themis.supported": check.supported,
@@ -214,17 +224,28 @@ class Verifier:
             return check
 
     def _decide(
-        self, claim: str, label: str | None, passages: list[Passage], judge: LLMProvider
+        self,
+        claim: str,
+        label: str | None,
+        passages: list[Passage],
+        judge: LLMProvider,
+        strict: bool = False,
     ) -> Check:
+        """``strict`` is for borrowed citations (#67): the draft never pointed this
+        sentence at the paragraph, so it needs a clear pass (STRICT_PASS_AT) and an
+        uncertain score fails instead of going to the judge."""
         premise = "\n\n".join(p.text for p in passages)
         paragraph_id = passages[0].paragraph_id if len(passages) == 1 else None
+        if problem := case_problem(claim, passages):  # credited to the right case? (#67)
+            return Check(claim, label, paragraph_id, "case", False, reason=problem)
         tested = unattributed(claim)  # what the paragraph must support (#65)
         if is_quote(claim, passages) or is_quote(tested, passages):
             reason = "whole sentences of the cited paragraph, word for word"
             return Check(claim, label, paragraph_id, "quote", True, reason=reason)
         score = best_entailment(self.nli, premise, tested).entailment
-        if score >= self.pass_at or score < self.fail_below:
-            return Check(claim, label, paragraph_id, "nli", score >= self.pass_at, score)
+        pass_at = max(self.pass_at, STRICT_PASS_AT) if strict else self.pass_at
+        if strict or score >= pass_at or score < self.fail_below:
+            return Check(claim, label, paragraph_id, "nli", score >= pass_at, score)
         judgement, _ = structured(
             judge,
             [Message("system", JUDGE_SYSTEM),
@@ -236,6 +257,12 @@ class Verifier:
 
 
 QUOTE_MIN_WORDS = 6
+# A borrowed citation needs a clear pass, and never goes to the judge (#67).
+STRICT_PASS_AT = 0.9
+_CONCLUSION = re.compile(
+    r"(?i)^(?:therefore|thus|hence|so|accordingly|consequently|in (?:summary|conclusion|short)|"
+    r"to (?:sum up|conclude)|overall)\b"
+)
 _PARAGRAPH_NUMBER = re.compile(r"^\(?\d+[.)]\s+")
 
 

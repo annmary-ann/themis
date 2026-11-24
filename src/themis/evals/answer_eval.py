@@ -63,6 +63,7 @@ class Record:
     output_tokens: int = 0
     cost_usd: float = 0.0
     error: str = ""
+    checks: list[dict[str, Any]] = field(default_factory=list)  # every verification decision
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)

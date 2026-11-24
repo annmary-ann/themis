@@ -18,6 +18,7 @@ import json
 import re
 import sys
 import time
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -113,6 +114,7 @@ def ask(services: Any, question: answers.Question) -> answer_eval.Record:
         input_tokens=tokens_in,
         output_tokens=tokens_out,
         cost_usd=usage.cost_usd,
+        checks=[asdict(c) for c in result.checks],
     )
 
 
