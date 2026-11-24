@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import Field, PostgresDsn, model_validator
+from pydantic import Field, PostgresDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
@@ -113,6 +113,41 @@ class Settings(BaseSettings):
         description="What the API's /ask searches with, and /search's default (ADR-0002; "
         "chosen by the retrieval eval, #16).",
     )
+
+    # ---------- API (#20, #21) ----------
+    api_keys: SecretStr = Field(
+        default=SecretStr(""),
+        description="Comma-separated API keys, each at least 16 characters. Empty: the API "
+        "is open (development only; refused when THEMIS_ENV=prod).",
+    )
+    api_ask_per_minute: int = Field(
+        default=6, ge=1, description="Answers per caller per minute (each costs model calls)."
+    )
+    api_reads_per_minute: int = Field(
+        default=120, ge=1, description="Search and lookup requests per caller per minute."
+    )
+    api_max_body_bytes: int = Field(
+        default=16_384, ge=1024, description="Larger request bodies are refused (413)."
+    )
+    api_ask_timeout_s: float = Field(
+        default=300.0, gt=0, description="An answer not finished by then ends with an error."
+    )
+    api_statement_timeout_ms: int = Field(
+        default=10_000,
+        ge=0,
+        description="Postgres cancels API queries running longer; 0 = no limit.",
+    )
+
+    @property
+    def api_key_set(self) -> frozenset[str]:
+        keys = self.api_keys.get_secret_value().split(",")
+        return frozenset(k.strip() for k in keys if k.strip())
+
+    @model_validator(mode="after")
+    def _keys_long_enough(self) -> Self:
+        if any(len(k) < 16 for k in self.api_key_set):
+            raise ValueError("every THEMIS_API_KEYS key needs at least 16 characters")
+        return self
 
     # ---------- citation verifier (ADR-0004, #19); it can't be switched off ----------
     verify_model: str = Field(

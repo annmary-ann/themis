@@ -209,3 +209,27 @@ def test_readyz_with_the_database_up(ids: dict[str, Any]) -> None:
 
     assert response.status_code == 200
     assert response.json()["checks"] == {"database": "ok"}
+
+
+def test_a_query_past_the_statement_timeout_is_a_504() -> None:
+    from themis.retrieval.base import Hit
+
+    class Slow:
+        name = "slow"
+
+        def search(self, conn: Any, *_args: object) -> list[Hit]:
+            conn.execute(text("SELECT pg_sleep(1)"))
+            return []
+
+    engine = make_engine(statement_timeout_ms=100)
+    services = Services(
+        engine=engine,
+        retriever=lambda _name: Slow(),
+        agent=lambda _r: None,  # type: ignore[arg-type,return-value]
+        paragraph_refs=lambda _ids: {},
+    )
+    response = TestClient(create_app(services)).get("/search", params={"q": "bail"})
+    engine.dispose()
+
+    assert response.status_code == 504
+    assert response.json()["code"] == "query_timeout"

@@ -144,7 +144,8 @@ def test_a_failure_mid_stream_becomes_an_error_event() -> None:
     stream = events(ask(client(search=broken)).text)
 
     assert stream[-1][0] == "error"
-    assert "ConnectionError" in stream[-1][1]["detail"]
+    assert stream[-1][1]["code"] == "internal_error"
+    assert stream[-1][1]["request_id"]
     assert "database went away" not in stream[-1][1]["detail"]  # internals stay in the log
 
 
@@ -155,7 +156,8 @@ def test_no_configured_model_is_a_503_before_streaming() -> None:
     response = ask(client(agent=agent))
 
     assert response.status_code == 503
-    assert response.json() == {"detail": "no hosted vendor is implemented yet"}
+    assert response.json()["code"] == "no_language_model"
+    assert response.json()["detail"] == "no hosted vendor is implemented yet"
 
 
 @pytest.mark.parametrize(
@@ -170,7 +172,8 @@ def test_search_needs_a_statute_for_a_section() -> None:
     response = client().get("/search", params={"q": "bail", "section": "438"})
 
     assert response.status_code == 422
-    assert response.json() == {"detail": "section needs statute"}
+    assert response.json()["detail"] == "section needs statute"
+    assert response.headers["content-type"] == "application/problem+json"
 
 
 def test_healthz_is_always_ok() -> None:

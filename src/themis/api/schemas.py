@@ -92,5 +92,23 @@ class Health(BaseModel):
     )
 
 
+class FieldError(BaseModel):
+    field: str = Field(examples=["question"])
+    message: str = Field(examples=["String should have at least 3 characters"])
+
+
 class Problem(BaseModel):
-    detail: str
+    """Every error (RFC 9457, application/problem+json)."""
+
+    type: str = "about:blank"
+    title: str = Field(examples=["Too Many Requests"])
+    status: int = Field(examples=[429])
+    code: str = Field(
+        description="Stable, for programs: unauthorized, rate_limited, invalid_request, "
+        "not_found, body_too_large, no_language_model, query_timeout, "
+        "database_unavailable, internal_error",
+        examples=["rate_limited"],
+    )
+    detail: str = Field(description="For people")
+    request_id: str = Field(description="Also in the X-Request-ID header; quote it")
+    errors: list[FieldError] | None = Field(None, description="Only for invalid_request")
