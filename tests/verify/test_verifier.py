@@ -367,3 +367,51 @@ def test_the_reader_still_sees_the_attribution() -> None:
     result, _ = verify("The court held that the officer must record reasons for the arrest [S2].")
 
     assert result.text == "The court held that the officer must record reasons for the arrest [S2]."
+
+
+def test_indian_name_abbreviations_dont_end_a_sentence() -> None:
+    text = "The court in MD. Anowar Hussain applied Section 106 [S2]. Motive matters [S2]."
+
+    assert split_sentences(text) == [
+        "The court in MD. Anowar Hussain applied Section 106 [S2].",
+        "Motive matters [S2].",
+    ]
+
+
+def test_the_models_own_conclusions_never_borrow_a_citation() -> None:
+    # t08 (#67): "Therefore, ..." was uncited, borrowed [S1] and passed a weak NLI score.
+    draft = "Therefore section 41 lets police arrest without warrant. Bail is the rule [S3]."
+
+    result, _ = verify(draft)
+
+    assert "Therefore" not in result.text
+    assert result.checks[0].method == "uncited"
+
+
+class FixedNLI:
+    """Scores every pair the same, to test thresholds."""
+
+    name = "test/fixed"
+
+    def __init__(self, score: float) -> None:
+        self.value = score
+
+    def score(self, pairs):  # type: ignore[no-untyped-def]
+        from themis.verify.nli import Entailment
+
+        return [Entailment(self.value, 1 - self.value, 0.0) for _ in pairs]
+
+
+@pytest.mark.parametrize(("score", "kept"), [(0.95, True), (0.8, False), (0.5, False)])
+def test_a_borrowed_citation_needs_a_clear_pass_and_never_asks_the_judge(
+    score: float, kept: bool
+) -> None:
+    judge = FakeProvider(lambda _m, _p: json.dumps({"supported": False, "reason": "no"}))
+    draft = "Some uncited claim about arrest. Another claim about arrest [S1]."
+
+    result = Verifier(FixedNLI(score)).verify(draft, SOURCES, judge)
+
+    borrowed = next(c for c in result.checks if c.inherited)
+    assert borrowed.supported is kept
+    assert borrowed.method == "nli"
+    assert all(c.method != "judge" for c in result.checks if c.inherited)

@@ -259,3 +259,11 @@ def test_the_scope_prompt_leans_towards_answering_when_unsure() -> None:
 
     assert "If unsure, choose indian_law" in system
     assert "particular case, statute or organisation" in system
+
+
+def test_the_citation_rule_shows_the_format_without_a_sentence_to_copy() -> None:
+    from themis.agent import prompts
+
+    # A small model copied an example sentence into its answers (#67).
+    assert "<first point> [S1]. <second point> [S2]." in prompts.CITATION_RULES
+    assert "appeal" not in prompts.CITATION_RULES

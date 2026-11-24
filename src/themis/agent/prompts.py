@@ -115,7 +115,9 @@ def grade(question: str, passages: Sequence[Passage]) -> list[Message]:
 CITATION_RULES = (
     "Use only the sources below, never outside knowledge. End every sentence that "
     "states the law or a fact with its own citation, before the full stop, like this: "
-    "'The court allowed the appeal [S1]. It held that the delay was explained [S2].' "
+    # Placeholders, not an example sentence: a small model copied a sample sentence
+    # into its answers (#67).
+    "'<first point> [S1]. <second point> [S2].' "
     "Never put one citation after several sentences, and "
     "never leave such a sentence uncited; a sentence may cite several sources. Never "
     "cite a source for something it doesn't say. "

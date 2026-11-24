@@ -15,6 +15,7 @@ _ABBREVIATIONS = (
     "v", "vs", "no", "nos", "s", "ss", "sec", "art", "arts", "j", "jj", "cj", "cji", "dr",
     "mr", "mrs", "ms", "ltd", "co", "pvt", "ors", "anr", "viz", "i.e", "e.g", "etc", "cl",
     "para", "paras", "sub", "r", "o", "ibid", "supra",
+    "md", "mohd", "smt", "km", "kum", "sh", "st", "lt", "col", "capt", "prof", "hon",
 )  # fmt: skip
 _SPLIT = re.compile(
     r"(?<=[.!?])\s+(?=[\"'(\[\u201c\u2018]?[A-Z0-9])"
