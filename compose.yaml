@@ -46,13 +46,18 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
       THEMIS_DATA_DIR: /app/data
       THEMIS_REPORTS_DIR: /app/reports
+      THEMIS_OLLAMA_URL: http://host.docker.internal:11434 # Ollama on the host, if installed
+    ports:
+      - "8000:8000" # the API (#20): `poe api`, then http://localhost:8000/docs
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # Docker Desktop has it; Linux needs this
     volumes:
       - themis-data:/app/data # archive cache (~3.8 GB for 2015-2024), kept between runs
       - ./reports:/app/reports # ingest reports land in the repo's (git-ignored) reports/
     depends_on:
       migrate:
         condition: service_completed_successfully
-    profiles: ["app"] # becomes the API server in #20
+    profiles: ["app"] # started on demand: `poe api` serves, `poe cli ...` runs a command
 
 volumes:
   pgdata:

@@ -190,15 +190,16 @@ Answer drafting and the LLM judge go through one `LLMProvider` interface ([ADR-0
 
 ### 4.7 API
 
-FastAPI (#20):
+FastAPI (#20), `themis serve`; OpenAPI page at `/docs`:
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /ask` | Question + `audience` → server-sent events: status updates, answer tokens, citations, final verified answer |
-| `GET /search` | Hybrid search over paragraphs with filters |
-| `GET /judgments/{id}` | Judgment metadata |
-| `GET /judgments/{id}/paragraphs/{n}` | One paragraph, for opening a citation |
-| `GET /healthz`, `/readyz` | Liveness and readiness (database reachable, model provider reachable) |
+| `POST /ask` | Question + `audience` → server-sent events: a status update per agent step, then the verified answer, its citations, and a final event with everything (checks, usage). The draft is never streamed, because it isn't verified yet ([ADR-0014](adr/0014-stream-progress-not-drafts.md)) |
+| `GET /search` | Search over paragraphs with filters (years, judge, statute and section); strategy `THEMIS_SEARCH_STRATEGY`, default hybrid-rerank |
+| `GET /judgments/{id}` | Judgment metadata and paragraphs per opinion |
+| `GET /judgments/{id}/paragraphs/{n}` | A numbered paragraph as cited ("para 12"); `?opinion=2` for a separate opinion |
+| `GET /paragraphs/{id}` | Any paragraph by id, including unnumbered parts: how answers link their citations |
+| `GET /healthz`, `/readyz` | Liveness, and readiness (database reachable, model provider reachable with its model pulled; 503 otherwise) |
 
 Hardening (#21): API keys, per-key rate limits, request size limits, timeouts and one consistent error format. A minimal demo page (#22) is served by the same app.
 

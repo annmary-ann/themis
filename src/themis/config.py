@@ -12,6 +12,8 @@ from pydantic import Field, PostgresDsn, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
+# Kept in step with themis.retrieval.strategies.STRATEGIES (a test checks).
+SearchStrategy = Literal["fulltext", "vector", "hybrid", "hybrid-rerank"]
 
 
 class Settings(BaseSettings):
@@ -104,6 +106,12 @@ class Settings(BaseSettings):
         ge=0,
         description="Stop reranking after this long; unscored candidates keep their fused "
         "order. 0 = no budget. To switch reranking off, use the hybrid strategy.",
+    )
+
+    search_strategy: SearchStrategy = Field(
+        default="hybrid-rerank",
+        description="What the API's /ask searches with, and /search's default (ADR-0002; "
+        "chosen by the retrieval eval, #16).",
     )
 
     # ---------- citation verifier (ADR-0004, #19); it can't be switched off ----------

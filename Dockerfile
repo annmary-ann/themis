@@ -28,4 +28,5 @@ COPY --chown=themis:themis migrations ./migrations
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
 USER themis
-CMD ["themis", "--version"]
+EXPOSE 8000
+CMD ["themis", "serve", "--host", "0.0.0.0", "--port", "8000"]

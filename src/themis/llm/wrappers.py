@@ -236,6 +236,17 @@ class MemoryRecorder:
         return sum(c.input_tokens for c in self.calls), sum(c.output_tokens for c in self.calls)
 
 
+class Fanout:
+    """Passes every record to several recorders, e.g. per-request totals and the database."""
+
+    def __init__(self, *recorders: Recorder) -> None:
+        self.recorders = recorders
+
+    def record(self, call: CallRecord) -> None:
+        for recorder in self.recorders:
+            recorder.record(call)
+
+
 class Recording:
     """Record every call (including failures) with its purpose, tokens, cost and latency."""
 
