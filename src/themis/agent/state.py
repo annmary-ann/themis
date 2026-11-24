@@ -40,6 +40,12 @@ class AgentResult:
     queries: list[str] = field(default_factory=list)  # every search query tried
     reason: str = ""  # why it declined, or notes (e.g. citations removed)
     checks: list[Check] = field(default_factory=list)  # every verification decision (#19)
+    # The text laid out for its audience (themis.agent.present); the same sentences.
+    display: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.display:
+            self.display = self.text
 
 
 class AgentState(TypedDict, total=False):

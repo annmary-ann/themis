@@ -22,7 +22,7 @@ from typing import Any, cast
 
 from langgraph.graph import END, START, StateGraph
 
-from themis.agent import prompts
+from themis.agent import present, prompts
 from themis.agent.state import AgentResult, AgentState, Audience, Citation, Passage, Search
 from themis.llm.base import Params, structured
 from themis.llm.wrappers import Recording
@@ -40,7 +40,6 @@ class AgentConfig:
     max_sources: int = 8  # relevant paragraphs the draft sees
     min_relevant: int = 2  # fewer than this on the first try triggers one retry
     max_attempts: int = 2  # first try + one rewrite
-    draft_tokens: int = 900
 
 
 class Agent:
@@ -115,14 +114,16 @@ class Agent:
 
     def draft(self, state: AgentState) -> AgentState:
         sources = state["relevant"]
+        audience = state.get("audience", "general")
         completion = self.llm.for_purpose("draft").complete(
-            prompts.draft(state["question"], state.get("audience", "general"), sources),
-            Params(max_tokens=self.config.draft_tokens),
+            prompts.draft(state["question"], audience, sources),
+            Params(max_tokens=prompts.STYLES[audience].max_tokens),
         )
         return {"draft": completion.text}
 
     def verify(self, state: AgentState) -> AgentState:
         sources = state["relevant"]
+        audience = state.get("audience", "general")
         started = time.perf_counter()
         verified = self.verifier.verify(state["draft"], sources, self.llm.for_purpose("verify"))
         _log(verified, (time.perf_counter() - started) * 1000)
@@ -131,8 +132,9 @@ class Agent:
         text, citations, _ = _resolve_citations(verified.text, sources)
         note = _note(verified)
         result = AgentResult(
-            "answered", text, citations, state.get("tried", []), note, verified.checks
-        )
+            "answered", text, citations, state.get("tried", []), note, verified.checks,
+            display=present.render(text, citations, audience),
+        )  # fmt: skip
         return {"checks": verified.checks, "result": result}
 
     def decline(self, state: AgentState) -> AgentState:

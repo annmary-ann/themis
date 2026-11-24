@@ -8,6 +8,7 @@ database ids; the agent maps labels back to paragraphs.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
 
@@ -95,14 +96,53 @@ def grade(question: str, passages: Sequence[Passage]) -> list[Message]:
     ]
 
 
-STYLES: dict[Audience, str] = {
-    # Placeholders until #37 tunes each audience; the citation rules are the same for all.
-    "general": "Write for someone without legal training: plain words, short sentences, "
-    "explain any legal term you must use.",
-    "student": "Write for a law student: name the legal principle, the provision and the "
-    "leading case, and explain how the court reasoned.",
-    "practitioner": "Write for a practising advocate: precise, concise, with the holding, "
-    "the provision and any conditions or exceptions.",
+# The same for every audience (ADR-0005): only the style below changes with the audience.
+CITATION_RULES = (
+    "Use only the sources below, never outside knowledge. After every sentence that "
+    "states the law or a fact from a source, cite it as [S1], [S2] and so on; a "
+    "sentence may cite several. Never cite a source for something it doesn't say. "
+    "Every sentence is checked against the paragraphs it cites and removed if they "
+    "don't support it, so keep each sentence to what its sources say: make the words "
+    "simpler if you need to, never the meaning, and keep the conditions and exceptions "
+    "a rule depends on. If the sources only partly answer the question, say what they "
+    "do and don't settle. Don't use headings."
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Style:
+    instructions: str
+    max_tokens: int  # room for the answer; a cap, not a target
+
+
+STYLES: dict[Audience, Style] = {
+    "general": Style(
+        "Write for someone with no legal training. Use plain words and short "
+        "sentences, no Latin, and no section numbers unless the person needs them to "
+        "act. When a legal term is unavoidable, say what it means in the same sentence, "
+        "using what the sources say about it. Start with a direct answer to the "
+        "question in one or two "
+        "sentences, then explain what it depends on. About 120 to 250 words.",
+        max_tokens=600,
+    ),
+    "student": Style(
+        "Write for a law student. Start with the holding: what the court decided and "
+        "the rule it laid down. Then explain the reasoning: the provision, how the court "
+        "read it, and the earlier decisions it relied on or distinguished. End with how "
+        "the sources apply or limit the rule. Name cases and provisions in full the first "
+        "time. Short paragraphs, about 250 to 450 words.",
+        max_tokens=1000,
+    ),
+    "practitioner": Style(
+        "Write for a practising advocate who will rely on the answer in court. Be dense "
+        "and precise: the holding first, then the provision, the conditions and "
+        "exceptions, and how the court treated earlier authority. Say whether a "
+        "statement is the court's ratio or an observation in passing when the source "
+        "makes that clear. Use the court's own words for the operative rule. A short "
+        "list (one cited point per line, starting with '- ') is fine. About 150 to 350 "
+        "words.",
+        max_tokens=800,
+    ),
 }
 
 
@@ -110,13 +150,7 @@ def draft(question: str, audience: Audience, passages: Sequence[Passage]) -> lis
     return [
         Message(
             "system",
-            f"{SCOPE} Answer the question using only the sources below. "
-            f"{STYLES[audience]} After every sentence that states the law or a fact from "
-            "a source, cite it as [S1], [S2] and so on. Never cite a source for something "
-            "it doesn't say, and don't use outside knowledge. Every sentence is checked "
-            "against the paragraphs it cites and removed if they don't support it, so keep "
-            "each sentence to what its sources say. If the sources only partly "
-            "answer the question, say what they do and don't settle.",
+            f"{SCOPE} Answer the question. {STYLES[audience].instructions} {CITATION_RULES}",
         ),
         Message("user", f"Question: {question}\n\nSources:\n\n{_sources(passages)}"),
     ]
