@@ -74,7 +74,9 @@ def engine() -> Iterator[Engine]:
 def model(messages: Sequence[Message], _params: Params) -> str:
     system = messages[0].content
     if "in scope" in system:
-        return json.dumps({"in_scope": True, "reason": "bail", "year_from": None, "year_to": None})
+        return json.dumps(
+            {"category": "indian_law", "reason": "bail", "year_from": None, "year_to": None}
+        )
     if "search queries" in system:
         return json.dumps({"queries": ["undertrial bail"]})
     if "For each source" in system:

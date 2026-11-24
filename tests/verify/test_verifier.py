@@ -11,7 +11,7 @@ from themis.llm.base import Message, Params
 from themis.llm.fake import FakeProvider
 from themis.verify.nli import closest, units, windows
 from themis.verify.sentences import split_sentences
-from themis.verify.verifier import Verifier, is_quote
+from themis.verify.verifier import Verifier, is_quote, normalise_citations, unattributed
 
 ARREST = Passage(1, "[A v. State, 2022 INSC 1, para 20]",
                  "Section 41 lets police arrest without warrant.")  # fmt: skip
@@ -268,3 +268,102 @@ def test_a_reversed_partial_quote_still_goes_to_the_model() -> None:
 
     assert result.checks[0].method == "nli"  # the word-overlap stand-in is fooled; the
     assert nli.pairs  # real model is tested on this case in test_nli_model.py
+
+
+# ---------- citations given once for several sentences (#65) ----------
+
+
+def test_an_uncited_sentence_is_checked_against_the_next_citation_in_its_line() -> None:
+    draft = "Section 41 lets police arrest without warrant. The officer must record reasons [S2]."
+
+    result, _ = verify(draft)
+
+    # The first sentence borrows [S2], which doesn't support it; it can't borrow [S1],
+    # because the draft never cited S1 on that line.
+    assert result.text == "The officer must record reasons [S2]."
+
+
+def test_a_borrowed_citation_that_supports_the_sentence_keeps_it_and_is_shown() -> None:
+    draft = (
+        "The officer must record reasons for the arrest. Section 41 lets police arrest [S1] [S2]."
+    )
+
+    result, _ = verify(draft)
+
+    assert result.text.startswith("The officer must record reasons for the arrest [S2].")
+    borrowed = [c for c in result.checks if c.inherited]
+    assert [(c.label, c.supported) for c in borrowed] == [("S1", False), ("S2", True)]
+    assert all("borrowed" in c.reason for c in borrowed)
+
+
+def test_the_last_sentence_of_a_line_borrows_from_the_one_before() -> None:
+    draft = "Bail is the rule and jail the exception [S3]. Jail is the exception for an undertrial."
+
+    result, _ = verify(draft)
+
+    assert result.text == (
+        "Bail is the rule and jail the exception [S3]. "
+        "Jail is the exception for an undertrial [S3]."
+    )
+
+
+def test_citations_are_never_borrowed_across_lines() -> None:
+    draft = "The officer must record reasons for arrest.\n- Section 41 lets police arrest [S2]."
+
+    result, _ = verify(draft)
+
+    assert "record reasons" not in result.text
+    assert not any(c.inherited for c in result.checks)
+
+
+def test_borrowed_checks_dont_count_as_the_drafts_own_citations() -> None:
+    draft = "Bail is never refused to anyone. The officer must record reasons [S2]."
+
+    result, _ = verify(draft)
+
+    assert result.citations_removed == 0  # the draft's only citation, S2, was supported
+    assert [c.cites for c in result.checks] == [False, True]
+
+
+@pytest.mark.parametrize(
+    ("written", "plain"),
+    [
+        ("Held so [S1, para 27].", "Held so [S1]."),
+        ("Held so [S1, S3].", "Held so [S1] [S3]."),
+        ("Held so [S2; S2, para 4].", "Held so [S2]."),
+        ("Reported in [2022] 3 SCR 101 [S1].", "Reported in [2022] 3 SCR 101 [S1]."),
+        ("See [Annexure A] [S2].", "See [Annexure A] [S2]."),
+    ],
+)
+def test_citation_variants_models_write_are_read_as_plain_markers(written: str, plain: str) -> None:
+    assert normalise_citations(written) == plain
+
+
+def test_a_sentence_cited_as_s_with_a_paragraph_number_is_verified() -> None:
+    result, _ = verify("The officer must record reasons for the arrest [S2, para 21].")
+
+    assert result.text == "The officer must record reasons for the arrest [S2]."
+
+
+@pytest.mark.parametrize(
+    ("claim", "tested"),
+    [
+        ("The court held that bail is the rule.", "Bail is the rule."),
+        ("The Court further clarified that the proviso is mandatory.", "The proviso is mandatory."),
+        ("In Arnesh Kumar v. State, the Supreme Court observed that arrest is not routine.",
+         "In Arnesh Kumar v. State, the Supreme Court observed that arrest is not routine."),
+        ("The court in Palvinder Kaur held that hostile evidence counts.",
+         "The court in Palvinder Kaur held that hostile evidence counts."),
+        ("It was held that bail is the rule.", "It was held that bail is the rule."),
+        ("The court held that.", "The court held that."),  # nothing left to check
+        ("Courts held sway.", "Courts held sway."),
+    ],
+)  # fmt: skip
+def test_attributions_are_stripped_before_checking(claim: str, tested: str) -> None:
+    assert unattributed(claim) == tested
+
+
+def test_the_reader_still_sees_the_attribution() -> None:
+    result, _ = verify("The court held that the officer must record reasons for the arrest [S2].")
+
+    assert result.text == "The court held that the officer must record reasons for the arrest [S2]."

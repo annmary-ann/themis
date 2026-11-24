@@ -46,7 +46,7 @@ def main() -> int:
         started = time.perf_counter()
         result = agent.ask(args.question, audience)
         seconds = time.perf_counter() - started
-        cited = [c for c in result.checks if c.label is not None]
+        cited = [c for c in result.checks if c.cites]
         supported = sum(1 for c in cited if c.supported)
         tokens_in, tokens_out = usage.tokens
         lines += [

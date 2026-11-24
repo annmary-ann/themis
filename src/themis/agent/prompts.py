@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -24,11 +25,21 @@ SCOPE = (
 GRADE_CHARS = 700
 
 
+Category = Literal["indian_law", "other_country", "not_legal", "services"]
+
+
 class Classification(BaseModel):
-    in_scope: bool = Field(description="A question about Indian law the judgments could answer")
-    reason: str = Field(description="One sentence: why it is or isn't in scope")
+    # The reason comes first so a small model reasons before it decides (#65).
+    reason: str = Field(description="One sentence: what the question is about")
+    category: Category = Field(
+        description="indian_law, other_country, not_legal or services; if unsure, indian_law"
+    )
     year_from: int | None = Field(None, description="Only if the question names a year range")
     year_to: int | None = Field(None, description="Only if the question names a year range")
+
+    @property
+    def in_scope(self) -> bool:
+        return self.category == "indian_law"
 
 
 class Queries(BaseModel):
@@ -43,11 +54,15 @@ def classify(question: str) -> list[Message]:
     return [
         Message(
             "system",
-            f"{SCOPE} Decide whether the user's question is in scope: a question about "
-            "Indian law, legal rights or procedure that Supreme Court judgments could "
-            "answer. Greetings, other countries' law, and requests for a lawyer's personal "
-            "services are out of scope. Extract a year range only if the question asks "
-            "about specific years. Reply in JSON.",
+            f"{SCOPE} Decide whether the user's question is in scope. First say in one "
+            "sentence what it is about, then choose its category: indian_law for any "
+            "question about law, rights, courts, tribunals, public bodies or legal "
+            "procedure in India, including about a particular case, statute or "
+            "organisation; other_country for another country's law or courts; not_legal "
+            "for greetings and questions that aren't about law; services for requests to "
+            "find a lawyer, draft a document or act for the user. If unsure, choose "
+            "indian_law. Extract a year range only if the question asks about specific "
+            "years. Reply in JSON.",
         ),
         Message("user", question),
     ]
@@ -98,9 +113,12 @@ def grade(question: str, passages: Sequence[Passage]) -> list[Message]:
 
 # The same for every audience (ADR-0005): only the style below changes with the audience.
 CITATION_RULES = (
-    "Use only the sources below, never outside knowledge. After every sentence that "
-    "states the law or a fact from a source, cite it as [S1], [S2] and so on; a "
-    "sentence may cite several. Never cite a source for something it doesn't say. "
+    "Use only the sources below, never outside knowledge. End every sentence that "
+    "states the law or a fact with its own citation, before the full stop, like this: "
+    "'The court allowed the appeal [S1]. It held that the delay was explained [S2].' "
+    "Never put one citation after several sentences, and "
+    "never leave such a sentence uncited; a sentence may cite several sources. Never "
+    "cite a source for something it doesn't say. "
     "Every sentence is checked against the paragraphs it cites and removed if they "
     "don't support it, so keep each sentence to what its sources say: make the words "
     "simpler if you need to, never the meaning, and keep the conditions and exceptions "

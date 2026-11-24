@@ -31,6 +31,7 @@ from themis.evals import answer_eval, answers
 from themis.llm.wrappers import MemoryRecorder
 from themis.storage.tables import judgments, paragraphs
 from themis.verify.checks import Check
+from themis.verify.verifier import normalise_citations
 
 ROOT = Path(".cache/evals/answers")
 _CITE = re.compile(r"\[S(\d+)\]")
@@ -85,12 +86,12 @@ def ask(services: Any, question: answers.Question) -> answer_eval.Record:
     ms = (time.perf_counter() - started) * 1000
     if result is None:
         raise RuntimeError("the agent finished without a result")
-    drafted = [int(n) for n in _CITE.findall(draft)]
+    drafted = [int(n) for n in _CITE.findall(normalise_citations(draft))]
     draft_ids = {sources[n - 1].paragraph_id for n in drafted if 1 <= n <= len(sources)}
     final_ids = {c.paragraph_id for c in result.citations}
     source_ids = {p.paragraph_id for p in sources}
     keys = keys_for(services.engine, draft_ids | final_ids | source_ids)
-    cited = [c for c in result.checks if c.label is not None]
+    cited = [c for c in result.checks if c.cites]
     tokens_in, tokens_out = usage.tokens
     return answer_eval.Record(
         id=question.id,

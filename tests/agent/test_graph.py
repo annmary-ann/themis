@@ -49,7 +49,8 @@ def scripted(
             return json.dumps({"supported": judge, "reason": "scripted"})
         if "in scope" in system:
             year_from, year_to = years or (None, None)
-            return json.dumps({"in_scope": in_scope, "reason": "about arrest",
+            category = "indian_law" if in_scope else "other_country"
+            return json.dumps({"category": category, "reason": "about arrest",
                                "year_from": year_from, "year_to": year_to})  # fmt: skip
         if "search queries" in system:
             return json.dumps({"queries": list(queue["rewrite"].pop(0))})
@@ -170,7 +171,9 @@ def test_planted_fake_citations_never_reach_the_answer() -> None:
     assert result.status == "answered"
     assert result.text == GOOD_DRAFT
     assert [c.paragraph_id for c in result.citations] == [1, 2]
-    assert {c.method for c in result.checks if not c.supported} == {"existence", "nli", "uncited"}
+    assert {c.method for c in result.checks if not c.supported} == {"existence", "nli"}
+    # "Arrests are always illegal." had no citation: it borrowed [S1] and still failed
+    assert any(c.inherited and not c.supported for c in result.checks)
     assert result.reason == "removed 3 unsupported sentence(s); removed 2 unsupported citation(s)"
 
 
@@ -235,3 +238,24 @@ def test_the_documented_graph_matches_the_code() -> None:
 
     doc = Path("docs/architecture.md").read_text(encoding="utf-8")
     assert export.diagram() in doc, "run scripts/export_agent_graph.py"
+
+
+@pytest.mark.parametrize(
+    ("category", "in_scope"),
+    [("indian_law", True), ("other_country", False), ("not_legal", False), ("services", False)],
+)
+def test_only_indian_law_questions_are_in_scope(category: str, in_scope: bool) -> None:
+    from themis.agent.prompts import Classification
+
+    reply = Classification(reason="r", category=category)
+
+    assert reply.in_scope is in_scope
+
+
+def test_the_scope_prompt_leans_towards_answering_when_unsure() -> None:
+    from themis.agent import prompts
+
+    system = prompts.classify("Can a Permanent Lok Adalat decide a dispute?")[0].content
+
+    assert "If unsure, choose indian_law" in system
+    assert "particular case, statute or organisation" in system
