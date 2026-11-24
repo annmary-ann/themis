@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Themis: legal research with verified citations</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Themis</h1>
+    <p class="tagline">Answers from Supreme Court of India judgments, 2015–2024. Every citation is checked against the paragraph it cites before you see it.</p>
+  </header>
+
+  <main>
+    <section class="ask">
+      <form id="ask-form">
+        <label for="question">Your question</label>
+        <textarea id="question" name="question" rows="3" minlength="3" maxlength="2000" required
+          placeholder="Can an undertrial get bail after years in jail?"></textarea>
+
+        <fieldset id="audience">
+          <legend>Write the answer for</legend>
+          <label><input type="radio" name="audience" value="general" checked> Anyone</label>
+          <label><input type="radio" name="audience" value="student"> A law student</label>
+          <label><input type="radio" name="audience" value="practitioner"> An advocate</label>
+        </fieldset>
+
+        <div id="key-row" hidden>
+          <label for="api-key">API key</label>
+          <input id="api-key" type="password" autocomplete="off" spellcheck="false">
+        </div>
+
+        <button id="ask-button" type="submit">Ask</button>
+      </form>
+
+      <ol id="progress" aria-live="polite"></ol>
+
+      <article id="result" hidden aria-live="polite">
+        <div id="answer"></div>
+        <div id="sources-block" hidden>
+          <h2>Sources</h2>
+          <ol id="sources"></ol>
+        </div>
+        <p id="meta" class="meta"></p>
+      </article>
+
+      <p id="error" class="error" role="alert" hidden></p>
+    </section>
+
+    <aside id="paragraph" hidden aria-live="polite">
+      <button id="close-paragraph" type="button" aria-label="Close">×</button>
+      <h2 id="paragraph-anchor"></h2>
+      <p id="paragraph-meta" class="meta"></p>
+      <div id="paragraph-text"></div>
+    </aside>
+  </main>
+
+  <footer>
+    <p>Themis is a research aid, not legal advice. Judgments: Indian Supreme Court Judgments dataset (CC-BY-4.0). <a href="/docs">API</a></p>
+  </footer>
+</body>
+</html>
