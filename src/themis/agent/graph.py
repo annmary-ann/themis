@@ -16,12 +16,15 @@ from __future__ import annotations
 import logging
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any, cast
 
 from langgraph.graph import END, START, StateGraph
+from opentelemetry.context import Context
+from opentelemetry.trace import set_span_in_context
 
+from themis import tracing
 from themis.agent import present, prompts
 from themis.agent.state import AgentResult, AgentState, Audience, Citation, Passage, Search
 from themis.llm.base import Params, structured
@@ -55,6 +58,7 @@ class Agent:
         self.search = search
         self.verifier = verifier
         self.config = config or AgentConfig()
+        self._trace_context: Context | None = None  # the current run's span, for its steps
         self.graph = self._build()
 
     # ---------- nodes ----------
@@ -179,7 +183,7 @@ class Agent:
     def _build(self) -> Any:
         graph = StateGraph(AgentState)
         for name in ("classify", "rewrite", "retrieve", "grade", "draft", "verify", "decline"):
-            graph.add_node(name, getattr(self, name))
+            graph.add_node(name, self._traced(name))
         graph.add_edge(START, "classify")
         graph.add_conditional_edges("classify", self._after_classify, ["rewrite", "decline"])
         graph.add_edge("rewrite", "retrieve")
@@ -189,6 +193,19 @@ class Agent:
         graph.add_conditional_edges("verify", self._after_verify, [END, "decline"])
         graph.add_edge("decline", END)
         return graph.compile()
+
+    def _traced(self, name: str) -> Any:  # a LangGraph node function
+        """The step, as a child span of this run's agent span (#26). The parent is passed
+        explicitly: LangGraph and the API's thread pool may run steps on other threads."""
+        step: Callable[[AgentState], AgentState] = getattr(self, name)
+
+        def run(state: AgentState) -> AgentState:
+            with tracing.span(f"agent.{name}", context=self._trace_context) as span:
+                update = step(state)
+                tracing.annotate(span, _step_attributes(update))
+                return update
+
+        return run
 
     # ---------- entry point ----------
 
@@ -206,10 +223,25 @@ class Agent:
         """Run the graph, yielding (step name, what it changed) as each step finishes.
         The last update carries the result. Used by the API to stream progress (#20)."""
         start: AgentState = {"question": question, "audience": audience}
-        for chunk in self.graph.stream(start, stream_mode="updates"):
-            for step, update in chunk.items():
-                changed = cast("AgentState", update or {})  # a no-op step sends None
-                yield str(step), changed
+        # Not made current: a generator resumed on other threads can't detach it cleanly.
+        attributes = {"themis.audience": audience, "themis.question_chars": len(question)}
+        run = tracing.tracer.start_span("agent.ask", attributes=attributes)
+        self._trace_context = set_span_in_context(run)
+        try:
+            for chunk in self.graph.stream(start, stream_mode="updates"):
+                for step, update in chunk.items():
+                    changed = cast("AgentState", update or {})  # a no-op step sends None
+                    if "result" in changed:
+                        result = changed["result"]
+                        outcome = {"themis.status": result.status,
+                                   "themis.citations": len(result.citations)}  # fmt: skip
+                        tracing.annotate(run, outcome)
+                    yield str(step), changed
+        except Exception as exc:
+            tracing.fail(run, exc)
+            raise
+        finally:
+            run.end()
 
     def mermaid(self) -> str:
         diagram: str = self.graph.get_graph().draw_mermaid()
@@ -270,3 +302,24 @@ def _resolve_citations(text: str, sources: list[Passage]) -> tuple[str, list[Cit
     cleaned = _CITE.sub(keep, text)
     cleaned = re.sub(r" +([.,;:])", r"\1", re.sub(r"  +", " ", cleaned)).strip()
     return cleaned, [citations[n] for n in sorted(citations)], dropped
+
+
+def _step_attributes(update: AgentState) -> dict[str, Any]:
+    """Counts a trace should show for a step; never the question or answer text."""
+    checks = update.get("checks", [])
+    cited = [c for c in checks if c.label is not None]
+    result = update.get("result")
+    return {
+        "themis.in_scope": update.get("in_scope"),
+        "themis.queries": len(update["queries"]) if "queries" in update else None,
+        "themis.candidates": len(update["candidates"]) if "candidates" in update else None,
+        "themis.relevant": len(update["relevant"]) if "relevant" in update else None,
+        "themis.draft_chars": len(update["draft"]) if "draft" in update else None,
+        "themis.citations_checked": len(cited) if checks else None,
+        "themis.citations_supported": sum(1 for c in cited if c.supported) if checks else None,
+        "themis.citations_fabricated": (
+            sum(1 for c in cited if c.method == "existence") if checks else None
+        ),
+        "themis.judge_calls": sum(1 for c in checks if c.method == "judge") if checks else None,
+        "themis.status": result.status if result else None,
+    }

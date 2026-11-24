@@ -88,6 +88,10 @@ The agent needs `langgraph`, which some locked-down Windows machines can't load 
 
 Every call is logged to the `llm_calls` table with its purpose, tokens, cost and latency. `THEMIS_LLM_CACHE=read-write` reuses earlier replies. `replay` never calls a model, which is what CI uses.
 
+### Traces
+
+`uv run poe up` starts Jaeger next to Postgres. `uv run poe api` (or `poe preview-page`) sends a trace for every request, and http://localhost:16686 shows it: the request, each agent step, every search, model call, citation check and SQL statement, with their counts and timings. Outside compose, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`. Questions and answers are never recorded, only their lengths.
+
 ### Demo page
 
 `uv run poe api`, then open http://localhost:8000. Type a question and pick who the answer is for. You see each step as it finishes, then the verified answer. Click any citation to read the paragraph it points to. The page is plain HTML, CSS and JavaScript served by the API (`src/themis/api/static`), with no build step and a strict Content-Security-Policy.

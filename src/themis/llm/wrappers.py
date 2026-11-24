@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol
 
+from themis import tracing
 from themis.llm.base import (
     DEFAULT_PARAMS,
     Completion,
@@ -286,11 +287,28 @@ class Recording:
 
     def complete(self, messages: Sequence[Message], params: Params = DEFAULT_PARAMS) -> Completion:
         started = time.perf_counter()
-        try:
-            completion = self.inner.complete(messages, params)
-        except LLMError as exc:
-            self._record(None, started, f"{type(exc).__name__}: {exc}")
-            raise
+        attributes: tracing.Attributes = {
+            "gen_ai.system": self.name,
+            "gen_ai.request.model": self.model,
+            "gen_ai.request.max_tokens": params.max_tokens,
+            "themis.llm.purpose": self.purpose,
+        }
+        with tracing.span(f"llm {self.purpose or 'call'}", attributes) as span:
+            try:
+                completion = self.inner.complete(messages, params)
+            except LLMError as exc:
+                self._record(None, started, f"{type(exc).__name__}: {exc}")
+                tracing.fail(span, exc)
+                raise
+            tracing.annotate(
+                span,
+                {
+                    "gen_ai.usage.input_tokens": completion.input_tokens,
+                    "gen_ai.usage.output_tokens": completion.output_tokens,
+                    "themis.llm.cost_usd": completion.cost_usd,
+                    "themis.llm.cached": completion.cached,
+                },
+            )
         self._record(completion, started, None)
         return completion
 

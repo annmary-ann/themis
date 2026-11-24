@@ -71,3 +71,25 @@ class Retriever(Protocol):
     def search(
         self, conn: Connection, query: str, filters: SearchFilters = NO_FILTERS, limit: int = 20
     ) -> list[Hit]: ...
+
+
+def traced_search(
+    retriever: Retriever, conn: Connection, query: str, filters: SearchFilters, limit: int
+) -> list[Hit]:
+    """``retriever.search`` inside a span with its strategy, filters and hit count (#26)."""
+    from themis import tracing
+
+    with tracing.span(
+        f"retrieve {retriever.name}",
+        {
+            "themis.strategy": retriever.name,
+            "themis.limit": limit,
+            "themis.query_chars": len(query),
+            "themis.filter.years": filters.year_from is not None or filters.year_to is not None,
+            "themis.filter.judges": len(filters.judges),
+            "themis.filter.statute": filters.statute.label if filters.statute else None,
+        },
+    ) as span:
+        hits = retriever.search(conn, query, filters, limit)
+        tracing.annotate(span, {"themis.hits": len(hits)})
+        return hits

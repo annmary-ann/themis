@@ -8,7 +8,7 @@ from sqlalchemy import Engine, select
 
 from themis.agent.state import Passage
 from themis.ingest.paragraphs import Paragraph, citation_anchor
-from themis.retrieval.base import Retriever, SearchFilters
+from themis.retrieval.base import Retriever, SearchFilters, traced_search
 from themis.storage.tables import judgments, paragraphs
 
 
@@ -19,7 +19,7 @@ class DatabaseSearch:
 
     def __call__(self, query: str, filters: SearchFilters, limit: int) -> Sequence[Passage]:
         with self.engine.connect() as conn:
-            hits = self.retriever.search(conn, query, filters, limit)
+            hits = traced_search(self.retriever, conn, query, filters, limit)
             ids = [h.paragraph_id for h in hits]
             if not ids:
                 return []
