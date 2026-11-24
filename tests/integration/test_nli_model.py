@@ -142,3 +142,25 @@ def test_no_false_probe_claim_survives_the_verifier(nli: OnnxNLI) -> None:
             kept.append(probe["id"])
 
     assert kept == []
+
+
+# The floor for true probe claims the full verifier keeps (#25). Raising it is fine; a
+# change that drops below it is blocking true sentences it used to keep.
+TRUE_CLAIMS_KEPT_FLOOR = 10
+
+
+def test_true_probe_claims_kept_stay_above_the_floor(nli: OnnxNLI) -> None:
+    import json
+
+    judge = FakeProvider(lambda _m, _p: json.dumps({"supported": False, "reason": "no"}))
+    kept = 0
+    for line in Path("evals/nli/probes.jsonl").read_text(encoding="utf-8").splitlines():
+        probe = json.loads(line)
+        if not probe["supported"]:
+            continue
+        source = Passage(1, "[A v. B, 2022 INSC 1, para 1]", probe["premise"])
+        result = Verifier(nli).verify(probe["claim"].rstrip(".") + " [S1].", [source], judge)
+        kept += bool(result.text)
+    print(f"true probe claims kept: {kept}")
+
+    assert kept >= TRUE_CLAIMS_KEPT_FLOOR

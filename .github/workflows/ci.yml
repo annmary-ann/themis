@@ -79,6 +79,29 @@ jobs:
           uv run alembic upgrade head
       - run: uv run python -m pytest tests/integration --no-cov
 
+  verifier:
+    name: Verifier gate (real NLI model)
+    runs-on: ubuntu-latest
+    # The guarantee Themis makes: no unsupported citation reaches the reader (ADR-0004).
+    # These tests run the verifier with its real NLI model on planted fake citations, the
+    # quote/paraphrase probes (#59) and the frame probes (#68). Any false claim kept, or
+    # true claims kept falling below the floor, fails the build (#25).
+    env:
+      THEMIS_RUN_MODEL: "1"
+      THEMIS_DATA_DIR: ${{ github.workspace }}/.themis-data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Cache the NLI model
+        uses: actions/cache@v4
+        with:
+          path: .themis-data/models
+          key: nli-${{ hashFiles('src/themis/config.py') }}
+      - run: uv sync --locked
+      - run: uv run python -m pytest tests/integration/test_nli_model.py --no-cov -v
+
   docker:
     name: Docker image builds
     runs-on: ubuntu-latest

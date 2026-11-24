@@ -49,7 +49,10 @@ class Record:
     draft: str = ""  # the model's draft before verification
     cited: list[str] = field(default_factory=list)  # paragraph keys "path#ordinal", final
     draft_cited: list[str] = field(default_factory=list)  # keys cited in the draft
-    sources: list[str] = field(default_factory=list)  # keys the draft was given
+    sources: list[str] = field(default_factory=list)  # keys the draft was given, S1 first
+    # What the draft saw, in order with text, so the verifier can be replayed without a
+    # model or database (#25)
+    given: list[dict[str, Any]] = field(default_factory=list)
     citations_checked: int = 0
     citations_supported: int = 0
     sentences_removed: int = 0
