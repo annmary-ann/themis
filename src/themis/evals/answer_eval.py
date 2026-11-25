@@ -47,6 +47,8 @@ class Record:
     status: str  # answered / declined / error
     text: str = ""  # final answer, [S1] markers
     draft: str = ""  # the model's draft before verification
+    first_draft: str = ""  # set when the draft was re-asked for citations (#72)
+    recited: bool = False
     cited: list[str] = field(default_factory=list)  # paragraph keys "path#ordinal", final
     draft_cited: list[str] = field(default_factory=list)  # keys cited in the draft
     sources: list[str] = field(default_factory=list)  # keys the draft was given, S1 first
@@ -127,6 +129,7 @@ def score(question: Question, record: Record, nli: NLIModel) -> dict[str, Any]:
         "correct_behaviour": answered if question.expect == "answer" else not answered,
         "ms": record.ms,
         "model_calls": record.model_calls,
+        "recited": record.recited,
         "tokens": record.input_tokens + record.output_tokens,
         "cost_usd": record.cost_usd,
     }
@@ -192,6 +195,7 @@ def summarize(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "cost_usd": _mean(r["cost_usd"] for r in rows),
         "sentences_removed": _mean(r.get("sentences_removed") for r in answerable),
         "fabricated": sum(r.get("fabricated") or 0 for r in answerable),
+        "recited": sum(1 for r in rows if r.get("recited")),
     }
     # Answer metrics over every answerable question (a wrong decline scores 0 on the final
     # answer), so a gate that declines everything can't look precise.
@@ -260,6 +264,7 @@ def report(
         f"| Draft citations the verifier found supported | {pct(s['groundedness'])} |",
         f"| Drafted sentences removed per answer | {_fmt(s['sentences_removed'])} |",
         f"| Citations to sources never given (fabricated) | {s['fabricated']} |",
+        f"| Drafts re-asked for citations | {s['recited']} |",
         f"| Gold paragraphs among the sources the draft saw | {pct(s['retrieved_gold'])} |",
         f"| Latency p50 / p95 | {_fmt(s['p50_s'])} s / {_fmt(s['p95_s'])} s |",
         f"| Model calls / tokens per question | {_fmt(s['model_calls'])} / {_fmt(s['tokens'])} |",

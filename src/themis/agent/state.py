@@ -60,5 +60,6 @@ class AgentState(TypedDict, total=False):
     candidates: list[Passage]
     relevant: list[Passage]
     draft: str  # the model's answer before verification
+    first_draft: str  # the first draft, when it was re-asked for citations (#72)
     checks: list[Check]  # set by verify; kept on the result whether it answers or declines
     result: AgentResult

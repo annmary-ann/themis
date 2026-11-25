@@ -174,3 +174,25 @@ def draft(question: str, audience: Audience, passages: Sequence[Passage]) -> lis
         ),
         Message("user", f"Question: {question}\n\nSources:\n\n{_sources(passages)}"),
     ]
+
+
+def recite(
+    question: str, audience: Audience, passages: Sequence[Passage], answer: str
+) -> list[Message]:
+    """Ask once more when the draft left whole paragraphs uncited (#72). The rewrite goes
+    through the same verifier, so this can only bring back sentences the sources support."""
+    return [
+        Message(
+            "system",
+            f"{SCOPE} The draft answer below is missing citations, so most of it would be "
+            "removed before anyone reads it. Rewrite it: give every sentence that states "
+            "the law or a fact the label of the source that says it, and drop any sentence "
+            "no source supports. Don't add new points. "
+            f"{STYLES[audience].instructions} {CITATION_RULES}",
+        ),
+        Message(
+            "user",
+            f"Question: {question}\n\nSources:\n\n{_sources(passages)}\n\n"
+            f"Draft answer to rewrite with citations:\n\n{answer}",
+        ),
+    ]

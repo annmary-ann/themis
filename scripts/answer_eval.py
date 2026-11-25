@@ -74,12 +74,14 @@ def ask(services: Any, question: answers.Question) -> answer_eval.Record:
     started = time.perf_counter()
     sources: list[Passage] = []
     draft = ""
+    first_draft = ""
     result = None
     try:
         agent = services.agent(usage)
         for _step, update in agent.steps(question.question, question.audience):
             sources = update.get("relevant", sources)
             draft = update.get("draft", draft)
+            first_draft = update.get("first_draft", first_draft)
             result = update.get("result", result)
     except Exception as exc:  # record and carry on: one failure shouldn't end a long run
         return answer_eval.Record(question.id, "error", error=f"{type(exc).__name__}: {exc}",
@@ -99,6 +101,8 @@ def ask(services: Any, question: answers.Question) -> answer_eval.Record:
         status=result.status,
         text=result.text if result.status == "answered" else "",
         draft=draft,
+        first_draft=first_draft,
+        recited=bool(first_draft),
         cited=sorted(keys[i] for i in final_ids),
         draft_cited=sorted(keys[i] for i in draft_ids),
         sources=[keys[p.paragraph_id] for p in sources],  # in S1, S2 ... order
