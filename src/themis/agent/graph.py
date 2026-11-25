@@ -8,7 +8,9 @@ Each step is a plain function of the state, so it's unit-tested on its own; Lang
 wires them together. Retrieval is retried once with rewritten queries when grading
 keeps fewer than ``min_relevant`` paragraphs, and the agent declines if nothing
 relevant was found after the retry. Every draft then goes through the citation
-verifier (ADR-0004); if no supported sentence is left, the agent declines too.
+verifier (ADR-0004); if no supported sentence is left, the agent declines too. A draft
+that leaves a substantial paragraph uncited is asked for once more, with citations,
+before verification (#72).
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from opentelemetry.trace import set_span_in_context
 
 from themis import tracing
 from themis.agent import present, prompts
+from themis.agent.anchors import label_by_anchor
 from themis.agent.state import AgentResult, AgentState, Audience, Citation, Passage, Search
 from themis.llm.base import Params, structured
 from themis.llm.wrappers import Recording
@@ -120,26 +123,27 @@ class Agent:
         sources = state["relevant"]
         audience = state.get("audience", "general")
         params = Params(max_tokens=prompts.STYLES[audience].max_tokens)
-        text = (
+        raw = (
             self.llm.for_purpose("draft")
             .complete(prompts.draft(state["question"], audience, sources), params)
             .text
         )
+        text = label_by_anchor(raw, sources)  # "[A v. B, 2022 INSC 1, para 4]" -> "[S2]"
         missing = uncited_blocks(text, len(sources))
         if not missing:
             return {"draft": text}
         # Small models often write a whole answer without a single citation, and the
         # verifier then (rightly) keeps nothing (#72). Ask once more; keep whichever
         # version leaves fewer substantial blocks uncited.
-        again = (
+        again = label_by_anchor(
             self.llm.for_purpose("recite")
             .complete(prompts.recite(state["question"], audience, sources, text), params)
-            .text
+            .text,
+            sources,
         )
-        better = len(uncited_blocks(again, len(sources))) < len(missing) and _cites(
-            again, len(sources)
-        )
-        return {"draft": again if better else text, "first_draft": text}
+        n = len(sources)
+        better = len(uncited_blocks(again, n)) < len(missing) and _cites(again, n)
+        return {"draft": again if better else text, "first_draft": raw}
 
     def verify(self, state: AgentState) -> AgentState:
         sources = state["relevant"]

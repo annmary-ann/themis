@@ -332,3 +332,18 @@ def test_uncited_blocks_ignores_headings_and_counts_any_citation_form() -> None:
         long_uncited,
         "The officer must record the reasons for an arrest in writing every time [S9].",
     ]
+
+
+def test_a_draft_citing_source_headings_is_labelled_without_asking_again() -> None:
+    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    draft = (
+        "Section 41 lets police arrest without a warrant [A v. State, 2022 INSC 1, para 20]. "
+        "The officer must record reasons for the arrest [A v. State, 2022 INSC 1, para 21]."
+    )
+    themis, recorder = agent(scripted(draft=draft), search)  # recite=None: must not re-ask
+
+    result = themis.ask("Can the police arrest someone without a warrant?")
+
+    assert result.status == "answered"
+    assert result.text == GOOD_DRAFT
+    assert "recite" not in [c.purpose for c in recorder.calls]
