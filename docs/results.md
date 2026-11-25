@@ -67,7 +67,7 @@ By audience (nDCG@10): hybrid-rerank 0.718 general / 0.803 student / 0.683 pract
 - **Pool depth 10:** Recall@20 is understated for strategies whose ranks 11-20 weren't pooled (see Judged@20).
 - **Same author for questions and grades:** the 25 known-item seeds limit this, since their gold was fixed before any search.
 
-## Answers (#24): harness ready, baseline not yet run
+## Answers (#24)
 
 **Question:** how often does Themis answer correctly, with correct citations, and decline when it should? And what does the citation verifier change?
 
@@ -87,26 +87,61 @@ By audience (nDCG@10): hybrid-rerank 0.718 general / 0.803 student / 0.683 pract
 
 LangSmith export (optional in #24) is left out on purpose: it would send questions, answers and judgments to an outside service, and nothing needs it yet.
 
-### First runs (24 Nov 2026, qwen2.5:3b on a laptop CPU): not a baseline
+### Baseline (25 Nov 2026): `baseline-v1`
 
-These are **partial runs, not results**. They show the harness working end to end and point at what to fix first.
+**Setup:** 20 questions (stratified sample of answer set v1, seed 24: 17 answerable, 3 to decline), qwen2.5:3b through local Ollama on a laptop CPU, hybrid-rerank search over 2015-2024, verifier `nli-deberta-v3-xsmall` (pass ≥ 0.7, fail < 0.2), commit `a1d9f60` (after #65, #67, #68). Two questions (s05, t16) hit the 120 s model-call timeout while the laptop was short of memory. They were rerun with `THEMIS_LLM_TIMEOUT_S=300` and the run has no errors.
 
-- **Smoke run (3 questions):**
-  - The out-of-scope question was declined in 19 s.
-  - k13 (victims' right to be heard) was answered, but the verifier removed 4 of its sentences, including the direct "yes" and the victim-vs-informant point. Key points covered fell from 50% (draft) to 0% (final).
-  - s04 (the Section 19 PC Act sanction period) was **declined although its draft was correct**: it stated the holding and cited the gold judgment. The model put one citation after each group of sentences, and the verifier removes every uncited sentence.
-- **20-question stratified run, stopped after 7 when the laptop ran out of memory:**
-  - 1 answered (3 of 5 citations verified).
-  - 3 declined because the draft cited nothing.
-  - 2 wrongly classified as out of scope in about 8 s; the classifier's own reason said the question could be answered.
-  - 1 model timeout once memory ran short. Answers took 3-8 minutes each.
+| Behaviour | |
+|---|---|
+| Answerable questions answered | 59% (10/17) |
+| Answerable questions wrongly declined | 41% (7/17) |
+| Out-of-scope / not-in-corpus questions declined | 100% (3/3) |
 
-What this says:
-1. The verifier never let an unsupported sentence through. With this model it mostly discards correct text, because the model cites per paragraph or not at all.
-2. The 3B model's scope check is unreliable.
-3. Under memory pressure a 100-question run is impractical on this laptop alongside other work.
+| Answer quality (answerable questions) | Draft (no verifier) | Final (verified) |
+|---|---|---|
+| Key points covered | 45% | 10% |
+| Citation precision vs gold (lower bound) | 26% | 25% |
+| Citation precision, same judgment as gold | 84% | 81% |
+| Citation recall vs gold | 38% | 27% |
+| Gold judgments cited | 56% | 50% |
 
-Fixes for (1) and (2) come next, and will be measured against the first full baseline once it can run with memory to spare.
+| Grounding and cost | |
+|---|---|
+| Draft citations the verifier found supported | 36% |
+| Drafted sentences removed per answer | 10.5 |
+| Citations to sources never given | 81, all in one answer (see below) |
+| Gold paragraphs among the sources the draft saw | 52% |
+| Latency p50 / p95 | 283 s / 397 s |
+| Model calls / tokens per question | 5.2 / 5,764 |
+| Cost per question | $0 (local model) |
+
+| By type | n | Answered | Key points (final) |
+|---|---|---|---|
+| comparison | 3 | 67% | 22% |
+| doctrine | 3 | 0% | 0% |
+| facts | 4 | 75% | 8% |
+| holding | 4 | 50% | 17% |
+| statute | 3 | 100% | 0% |
+| unanswerable | 3 | declined 100% | - |
+
+With n = 20, differences between types and audiences are anecdotes, not findings. Full breakdown, including by audience: `uv run poe eval-answers report baseline-v1`.
+
+### What the baseline says
+
+1. **Every wrong decline is a draft with no citations at all.** All 7 wrongly declined questions (c02, h03, h11, k24, t10, t16, t24) got a full draft of 170-620 words that cited no source. The verifier removes uncited sentences, nothing was left, and Themis declined. None was declined by the scope check. In the stopped first run (24 Nov, before #65), 2 of 7 were wrongly classified as out of scope; here, after #65's reason-first scope prompt, none of 17 were. This is the biggest lever. The model needs to be made to cite, or asked again when it doesn't. Further verifier changes won't fix it.
+2. **The verifier is doing its job, and that's expensive with this model.** It found only 36% of draft citations supported, so key points covered fall from 45% to 10%. Part of that is unsupported text removed correctly. Part is correct sentences lost because the model cited them badly or not at all (the pattern #65 fixed for sentences that borrow a citation).
+3. **"81 fabricated citations" is one runaway answer.** On k11 the model got stuck in a loop and wrote `[S1] [S2] … [S88]` with only 7 sources. The existence check removed all 81. No fabricated citation reached a final answer in this run.
+4. **Retrieval caps everything above it.** Only 52% of gold paragraphs were among the sources the draft saw. Citation recall can't beat that, whatever the model does.
+5. **Citations land in the right judgment much more often than on the right paragraph** (81% vs 25%). Gold isn't exhaustive, so paragraph-level precision is a lower bound.
+6. **Declining is reliable** (3/3), and no unsupported sentence was shown to the reader.
+
+**Next:** when a draft has no citations, ask the model once more to cite before declining. Measure the change against this baseline, using the same 20 questions and seed.
+
+### Earlier partial runs (24 Nov 2026)
+
+A 3-question smoke run and a first 20-question run (stopped after 7 when the laptop ran out of memory) found the problems #65 fixed. The model cited one paragraph per group of sentences, so correct drafts were declined (s04) or lost key points (k13), and the 3B scope check sometimes wrongly called answerable questions out of scope. They aren't comparable to the baseline: older code, and too few questions.
+
+**Running on a laptop:** a 20-question run takes about 1.5-2 hours on CPU, and with less than about 2 GB of free memory, model calls time out. Close other heavy apps first, or raise `THEMIS_LLM_TIMEOUT_S`.
 
 ## The verifier's NLI model (#68)
 
