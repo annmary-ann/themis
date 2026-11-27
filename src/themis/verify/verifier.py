@@ -41,6 +41,9 @@ from themis.verify.nli import NLIModel, best_window
 from themis.verify.sentences import normalise, split_sentences
 
 CITE = re.compile(r"\[S(\d+)\]")
+# Words of a claim: a bare label ("S1") or markup ("####") is not one (#74).
+_WORD = re.compile(r"\b(?!S\d+\b)[^\W\d_][\w'-]*")
+MIN_CLAIM_WORDS = 3
 _BULLET = re.compile(r"^(\s*(?:[-*•]|\d{1,2}[.)])\s+)")
 _LIMITS = re.compile(
     r"\b(sources?|judgments?|paragraphs?)\b.*\b(do not|don't|does not|doesn't|not|no)\b"
@@ -152,6 +155,11 @@ class Verifier:
         cite once after several sentences. The check is the same, so a borrowed citation
         can keep a supported sentence but never lets an unsupported one through."""
         claim = _claim(sentence)
+        if len(_WORD.findall(claim)) < MIN_CLAIM_WORDS:
+            # "#### S1:" or a bare "[S2]": the NLI model scores an empty hypothesis as
+            # entailed (0.98 on a real answer), so these were kept as "supported" (#74).
+            out.checks.append(Check(claim, None, None, "empty", False, reason="no claim"))
+            return ""
         labels = _labels(sentence)
         inherited = False
         if not labels:

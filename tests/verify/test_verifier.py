@@ -419,3 +419,14 @@ def test_a_borrowed_citation_needs_a_clear_pass_and_never_asks_the_judge(
     assert borrowed.supported is kept
     assert borrowed.method == "nli"
     assert all(c.method != "judge" for c in result.checks if c.inherited)
+
+
+@pytest.mark.parametrize("heading", ["#### S1: [S1]", "[S2]", "### Holding [S3]", "S1: [S1]."])
+def test_a_heading_or_bare_label_is_never_kept_as_a_supported_claim(heading: str) -> None:
+    # The NLI model scored "#### S1:" as entailed (0.98) on a real answer (#74)
+    result, _ = verify("\n\n".join([heading, GOOD[0]]))
+
+    assert result.text == GOOD[0]
+    assert result.kept == 1
+    assert [c.method for c in result.checks] == ["empty", "nli"]
+    assert result.removed == []  # not an unsupported claim, just not a claim
