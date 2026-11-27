@@ -347,3 +347,22 @@ def test_a_draft_citing_source_headings_is_labelled_without_asking_again() -> No
     assert result.status == "answered"
     assert result.text == GOOD_DRAFT
     assert "recite" not in [c.purpose for c in recorder.calls]
+
+
+def test_declines_when_the_little_that_survives_does_not_answer_the_question() -> None:
+    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS, NOISE]})
+    draft = (
+        "The court awarded ten lakh rupees as compensation [S1]. "
+        "Every undertrial must be released at once [S2]. "
+        "Bail can never be refused to anyone [S1]. "
+        "The appeal is dismissed with costs [S3]."
+    )
+    reply = scripted(grades=[["S1", "S2", "S3"]], draft=draft)
+    themis, _ = agent(reply, search)
+
+    result = themis.ask("Can the police arrest someone without a warrant?")
+
+    assert result.status == "declined"
+    assert "doesn't answer this question" in result.text
+    assert result.reason == "what the sources support doesn't answer the question"
+    assert any(c.supported for c in result.checks)  # one sentence was true, just beside the point

@@ -170,6 +170,29 @@ Same 20 questions and seed as `baseline-v1`, same model and settings (except a 3
 4. **A trailing citation for a whole paragraph still loses correct answers (s01).** The draft (Domestic Violence Act, right to reside) put one `[S1, S2, S7, S8]` at the end of a 5-sentence paragraph. That counts as cited, so it wasn't re-asked. The verifier then rejected every sentence, although it reads as a fair plain-language paraphrase. This is a verifier-recall problem, separate from #72.
 5. **The cost is one extra model call on half the questions:** +1.7 calls, +53% tokens, and p95 up by about 2 minutes on a laptop CPU.
 
+**Correction (27 Nov, from #74):** two of the 15 answers above aren't real answers. t16's kept text is only `#### S1: [S1] #### S3: [S3]`, and s11's is one sentence that doesn't address the question. The baseline has the same problem: k11 kept only "The Court's ruling [S…" and s11 the same stray sentence. Counting only real answers, answerable questions answered go from **8/17 (47%) in the baseline to 13/17 (76%) after #72**. The rate dropped in both runs, but the gain from #72 holds.
+
+### Answers that don't answer (#74)
+
+**Problem:** the verifier keeps only supported sentences, so what's shown is true, but it can be beside the point. u02, a not-in-corpus question about snatching under the Bharatiya Nyaya Sanhita, kept 1 sentence of 33, about cheating versus breach of trust, and was shown as an answer. Two verifier and agent gaps let these through:
+
+1. **Empty claims passed the NLI check.** In t16, a heading line `#### S1:` with its label was checked as a "sentence". The NLI model scores an empty hypothesis as entailed (0.98), so it was kept. Now a sentence with fewer than 3 words, once labels and markup are removed, is no claim. It's dropped with the new check method `empty`, never counted as supported, and not counted as an unsupported sentence either.
+2. **Stray survivors were shown.** If the verifier removed at least 75% of the drafted sentences *and* the kept text shares fewer than 2 topic words with the question, the agent now declines ("found related judgments, but the little it could check doesn't answer this question"). Topic words are the question's words of 4 or more letters minus generic legal words, compared on their first five letters (`agent/relevance.py`). It needs no model call. It's a narrow heuristic on purpose: answers that kept a quarter or more of their draft are never second-guessed.
+
+**Measured** by replaying both rules over every saved eval record: 12 runs, every answered question, using the stored verifier checks. The rules depend only on those checks, the kept text and the question, so the replay gives the same decisions a live run would on the same drafts.
+
+| Run | Question | What was kept | Now |
+|---|---|---|---|
+| recite-v2 | u02 (not in corpus) | the cheating-vs-breach sentence | declined |
+| recite-v2 | t16 | headings and labels only | declined |
+| baseline-v1, recite-v2 | s11 | "If they can't agree, they must refer it to arbitration." | declined |
+| baseline-v1 | k11 | "The Court's ruling [S…" | declined |
+| recite-v1 | c05 | the circumstantial-evidence rule, for a question about hostile witnesses | declined |
+
+Every other answered record is unchanged: no answer that addresses its question is lost. For `recite-v2`, out-of-scope / not-in-corpus questions declined go back to **3/3**, and answerable questions answered become 13/17 (76%). The two lost (s11, t16) weren't answers.
+
+**Limit:** the topic-word check can't tell a relevant paraphrase that shares no words with the question from an irrelevant sentence. It only acts after heavy pruning, which is why a short on-topic survivor (c02: "the Pharmacy Council's power to regulate does not include a power to prohibit…") is kept. A live run on all 15 decline questions would add the model's own variation; the replay covers the decisions.
+
 ### Earlier partial runs (24 Nov 2026)
 
 A 3-question smoke run and a first 20-question run (stopped after 7 when the laptop ran out of memory) found the problems #65 fixed. The model cited one paragraph per group of sentences, so correct drafts were declined (s04) or lost key points (k13), and the 3B scope check sometimes wrongly called answerable questions out of scope. They aren't comparable to the baseline: older code, and too few questions.

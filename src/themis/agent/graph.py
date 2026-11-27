@@ -29,6 +29,7 @@ from opentelemetry.trace import set_span_in_context
 from themis import tracing
 from themis.agent import present, prompts
 from themis.agent.anchors import label_by_anchor
+from themis.agent.relevance import off_topic
 from themis.agent.state import AgentResult, AgentState, Audience, Citation, Passage, Search
 from themis.llm.base import Params, structured
 from themis.llm.wrappers import Recording
@@ -153,6 +154,8 @@ class Agent:
         _log(verified, (time.perf_counter() - started) * 1000)
         if verified.empty:
             return {"checks": verified.checks}
+        if off_topic(state["question"], verified.text, verified.kept, len(verified.removed)):
+            return {"checks": verified.checks, "off_topic": True}
         text, citations, _ = _resolve_citations(verified.text, sources)
         note = _note(verified)
         result = AgentResult(
@@ -166,6 +169,13 @@ class Agent:
         if not state.get("in_scope", True):
             text = f"This is outside what Themis can answer. {prompts.SCOPE}"
             reason = state.get("scope_reason", "")
+        elif state.get("off_topic"):
+            text = (
+                "Themis found related judgments, but the little it could check against them "
+                "doesn't answer this question, so it won't answer. "
+                f"It searched for: {'; '.join(tried)}."
+            )
+            reason = "what the sources support doesn't answer the question"
         elif "draft" in state:
             text = (
                 "Themis found judgments on this, but couldn't check any sentence of its "
