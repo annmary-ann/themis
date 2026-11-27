@@ -149,15 +149,15 @@ uv run poe eval-answers report <run-id>   # re-score a saved run
 
 This scores the agent against the 100-question answer set ([docs/evals.md](docs/evals.md)). Measured: whether it answers or declines correctly, key points covered, citation precision and recall against gold paragraphs, groundedness, latency and cost. Every metric is computed for the raw draft and for the verified answer, which shows what the citation verifier changes. Runs resume where they stopped.
 
-**Baseline** (25 Nov 2026: 20 questions, local qwen2.5:3b on a laptop CPU; details and caveats in [docs/results.md](docs/results.md)):
+**Answer quality** (20 questions, local qwen2.5:3b on a laptop CPU; final answers after the verifier; details and caveats in [docs/results.md](docs/results.md)):
 
-| | Draft (no verifier) | Final (verified) |
+| | Baseline (25 Nov) | After #72 (27 Nov) |
 |---|---|---|
-| Answerable questions answered | - | 59% |
-| Out-of-scope / not-in-corpus questions declined | - | 100% |
-| Key points covered | 45% | 10% |
-| Citation precision, same judgment as gold | 84% | 81% |
-| Citation recall vs gold paragraphs | 38% | 27% |
-| Latency p50 | | 283 s |
+| Answerable questions answered | 59% | 88% |
+| Out-of-scope / not-in-corpus questions declined | 100% | 67% |
+| Key points covered | 10% | 14% |
+| Citation precision, same judgment as gold | 81% | 73% |
+| Citation recall vs gold paragraphs | 27% | 38% |
+| Latency p50 | 283 s | 257 s |
 
-No unsupported sentence reached the reader. The cost is caution. Every wrong decline was a draft in which the small model cited nothing at all, so the verifier had nothing it could keep. Getting the model to cite (or asking again when it doesn't) is the next fix, measured against this baseline.
+No unsupported sentence reached the reader in either run. In the baseline, every wrong decline was a draft the verifier couldn't use: the small model cited nothing, or cited a source by its heading instead of its label. #72 maps headings to labels and asks once more when a paragraph is uncited, which turned 6 of 7 wrong declines into verified answers. The one new miss is a not-in-corpus question answered with a single true but irrelevant sentence (#74).

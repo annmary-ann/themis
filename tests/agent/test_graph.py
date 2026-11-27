@@ -10,7 +10,7 @@ pytest.importorskip(
 )
 
 from tests.fakes import OverlapNLI
-from themis.agent.graph import Agent, AgentConfig, _resolve_citations
+from themis.agent.graph import Agent, AgentConfig, _resolve_citations, uncited_blocks
 from themis.agent.state import Passage
 from themis.llm.base import Message, Params
 from themis.llm.fake import FakeProvider
@@ -39,12 +39,16 @@ def scripted(
     grades: Sequence[Sequence[str]] = (["S1", "S2"],),
     draft: str = GOOD_DRAFT,
     judge: bool = False,
+    recite: str | None = None,
 ) -> Callable[[Sequence[Message], Params], str]:
     """A model that answers each step from a script, picked by the step's system prompt."""
     queue = {"rewrite": list(queries), "grade": list(grades)}
 
     def reply(messages: Sequence[Message], _params: Params) -> str:
         system = messages[0].content
+        if "missing citations" in system:
+            assert recite is not None, "the draft was re-asked unexpectedly"
+            return recite
         if "support the sentence" in system:
             return json.dumps({"supported": judge, "reason": "scripted"})
         if "in scope" in system:
@@ -267,3 +271,79 @@ def test_the_citation_rule_shows_the_format_without_a_sentence_to_copy() -> None
     # A small model copied an example sentence into its answers (#67).
     assert "<first point> [S1]. <second point> [S2]." in prompts.CITATION_RULES
     assert "appeal" not in prompts.CITATION_RULES
+
+
+UNCITED_DRAFT = (
+    "Section 41 lets the police arrest a person without a warrant in the cases it lists, "
+    "and the officer must record the reasons for doing so."
+)
+
+
+def test_a_draft_with_an_uncited_paragraph_is_asked_again_once() -> None:
+    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    themis, recorder = agent(scripted(draft=UNCITED_DRAFT, recite=GOOD_DRAFT), search)
+
+    states = [update for _, update in themis.steps("Can the police arrest without a warrant?")]
+    result = states[-1]["result"]
+
+    assert result.status == "answered"
+    assert result.text == GOOD_DRAFT
+    assert [c.purpose for c in recorder.calls] == [
+        "classify",
+        "rewrite",
+        "grade",
+        "draft",
+        "recite",
+    ]
+    assert any(s.get("first_draft") == UNCITED_DRAFT for s in states)
+
+
+def test_the_first_draft_is_kept_when_asking_again_does_not_help() -> None:
+    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    themis, recorder = agent(
+        scripted(draft=UNCITED_DRAFT, recite=UNCITED_DRAFT + " Again."), search
+    )
+
+    result = themis.ask("Can the police arrest without a warrant?")
+
+    assert result.status == "declined"  # still uncited: the verifier keeps nothing
+    assert [c.purpose for c in recorder.calls].count("recite") == 1  # asked once, not again
+
+
+def test_a_well_cited_draft_is_not_asked_again() -> None:
+    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    themis, recorder = agent(scripted(), search)  # recite=None: asking again would fail
+
+    themis.ask("Can the police arrest without a warrant?")
+
+    assert "recite" not in [c.purpose for c in recorder.calls]
+
+
+def test_uncited_blocks_ignores_headings_and_counts_any_citation_form() -> None:
+    long_uncited = "The court said a great many things about arrest in this long paragraph here."
+    text = "\n".join([
+        "Key points:",  # short: a heading, not a claim
+        long_uncited,
+        "The officer must record the reasons for an arrest in writing [S2, para 21].",
+        "The officer must record the reasons for an arrest in writing every time [S9].",
+    ])  # fmt: skip
+
+    assert uncited_blocks(text, sources=2) == [
+        long_uncited,
+        "The officer must record the reasons for an arrest in writing every time [S9].",
+    ]
+
+
+def test_a_draft_citing_source_headings_is_labelled_without_asking_again() -> None:
+    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    draft = (
+        "Section 41 lets police arrest without a warrant [A v. State, 2022 INSC 1, para 20]. "
+        "The officer must record reasons for the arrest [A v. State, 2022 INSC 1, para 21]."
+    )
+    themis, recorder = agent(scripted(draft=draft), search)  # recite=None: must not re-ask
+
+    result = themis.ask("Can the police arrest someone without a warrant?")
+
+    assert result.status == "answered"
+    assert result.text == GOOD_DRAFT
+    assert "recite" not in [c.purpose for c in recorder.calls]

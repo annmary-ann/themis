@@ -137,6 +137,39 @@ With n = 20, differences between types and audiences are anecdotes, not findings
 
 **Next:** when a draft has no citations, ask the model once more to cite before declining. Measure the change against this baseline, using the same 20 questions and seed.
 
+### Fixing uncited drafts (#72): `recite-v2`
+
+**What changed:**
+1. **Headings become labels.** Looking at the first partial run (`recite-v1`) showed that many "uncited" drafts *did* cite. The model copied a source's heading (`[MANOJ v. STATE OF M.P., 2022 INSC 606, para 191]`, or an inline "2022 INSC 1105, para 55") instead of its `[S4]` label, and the verifier only reads labels. `agent/anchors.py` now maps such citations to the labels of sources the draft was given. A judgment cited without a paragraph gets all its given paragraphs, and a paragraph that wasn't given gets nothing. The verifier then checks them like any other citation.
+2. **Ask once more.** If a paragraph or list item of 12 or more words still has no valid citation, the model is asked once to rewrite the draft with citations, and the better-cited version goes to the unchanged verifier.
+
+Same 20 questions and seed as `baseline-v1`, same model and settings (except a 300 s model-call timeout), 0 errors:
+
+| | baseline-v1 | recite-v2 |
+|---|---|---|
+| Answerable questions answered | 59% (10/17) | **88% (15/17)** |
+| Answerable questions wrongly declined | 41% (7/17) | 12% (2/17) |
+| Out-of-scope / not-in-corpus questions declined | 100% (3/3) | 67% (2/3), see u02 below |
+| Key points covered, final | 10% | 14% |
+| Citation precision vs gold, final (lower bound) | 25% | 35% |
+| Citation precision, same judgment as gold, final | 81% | 73% |
+| Citation recall vs gold, final | 27% | 38% |
+| Gold judgments cited, final | 50% | 55% |
+| Draft citations the verifier found supported | 36% | 37% |
+| Drafted sentences removed per answer | 10.5 | 8.0 |
+| Citations to sources never given | 81 (one runaway answer) | 0 |
+| Drafts re-asked for citations | - | 11/20 |
+| Gold paragraphs among the sources the draft saw | 52% | 59% |
+| Latency p50 / p95 | 283 s / 397 s | 257 s / 509 s |
+| Model calls / tokens per question | 5.2 / 5,764 | 6.9 / 8,815 |
+
+**What it says:**
+1. **6 of the 7 wrong declines are now answered** (c02, h03, h11, t10, t16, t24). k24 is still declined, even after asking again. s01, answered in the baseline, was declined this time (point 4).
+2. **Some of the change is the model's own randomness.** h03 wasn't re-asked: this time the model wrote a cited draft on its own (in the baseline, its draft cited nothing). c03 swung the other way in `recite-v1`. The share of gold paragraphs retrieved also moved (52% → 59%) with no change to search, because the model writes the search queries. With n = 20 and a sampling model, treat single questions as anecdotes. The direction is clear, but the exact sizes aren't.
+3. **One not-in-corpus question got a non-answer (u02).** It asks about snatching under the Bharatiya Nyaya Sanhita, 2023, which no judgment in the corpus applies. The verifier removed 32 sentences and kept one true but irrelevant sentence about cheating versus criminal breach of trust. Nothing unsupported was shown, but an answer that doesn't answer the question should be a decline. Follow-up: #74.
+4. **A trailing citation for a whole paragraph still loses correct answers (s01).** The draft (Domestic Violence Act, right to reside) put one `[S1, S2, S7, S8]` at the end of a 5-sentence paragraph. That counts as cited, so it wasn't re-asked. The verifier then rejected every sentence, although it reads as a fair plain-language paraphrase. This is a verifier-recall problem, separate from #72.
+5. **The cost is one extra model call on half the questions:** +1.7 calls, +53% tokens, and p95 up by about 2 minutes on a laptop CPU.
+
 ### Earlier partial runs (24 Nov 2026)
 
 A 3-question smoke run and a first 20-question run (stopped after 7 when the laptop ran out of memory) found the problems #65 fixed. The model cited one paragraph per group of sentences, so correct drafts were declined (s04) or lost key points (k13), and the 3B scope check sometimes wrongly called answerable questions out of scope. They aren't comparable to the baseline: older code, and too few questions.

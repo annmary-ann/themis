@@ -8,7 +8,9 @@ Each step is a plain function of the state, so it's unit-tested on its own; Lang
 wires them together. Retrieval is retried once with rewritten queries when grading
 keeps fewer than ``min_relevant`` paragraphs, and the agent declines if nothing
 relevant was found after the retry. Every draft then goes through the citation
-verifier (ADR-0004); if no supported sentence is left, the agent declines too.
+verifier (ADR-0004); if no supported sentence is left, the agent declines too. A draft
+that leaves a substantial paragraph uncited is asked for once more, with citations,
+before verification (#72).
 """
 
 from __future__ import annotations
@@ -26,11 +28,12 @@ from opentelemetry.trace import set_span_in_context
 
 from themis import tracing
 from themis.agent import present, prompts
+from themis.agent.anchors import label_by_anchor
 from themis.agent.state import AgentResult, AgentState, Audience, Citation, Passage, Search
 from themis.llm.base import Params, structured
 from themis.llm.wrappers import Recording
 from themis.retrieval.base import SearchFilters
-from themis.verify.verifier import Verified, Verifier
+from themis.verify.verifier import Verified, Verifier, normalise_citations
 
 _CITE = re.compile(r"\[S(\d+)\]")
 log = logging.getLogger("themis.verify")
@@ -119,11 +122,28 @@ class Agent:
     def draft(self, state: AgentState) -> AgentState:
         sources = state["relevant"]
         audience = state.get("audience", "general")
-        completion = self.llm.for_purpose("draft").complete(
-            prompts.draft(state["question"], audience, sources),
-            Params(max_tokens=prompts.STYLES[audience].max_tokens),
+        params = Params(max_tokens=prompts.STYLES[audience].max_tokens)
+        raw = (
+            self.llm.for_purpose("draft")
+            .complete(prompts.draft(state["question"], audience, sources), params)
+            .text
         )
-        return {"draft": completion.text}
+        text = label_by_anchor(raw, sources)  # "[A v. B, 2022 INSC 1, para 4]" -> "[S2]"
+        missing = uncited_blocks(text, len(sources))
+        if not missing:
+            return {"draft": text}
+        # Small models often write a whole answer without a single citation, and the
+        # verifier then (rightly) keeps nothing (#72). Ask once more; keep whichever
+        # version leaves fewer substantial blocks uncited.
+        again = label_by_anchor(
+            self.llm.for_purpose("recite")
+            .complete(prompts.recite(state["question"], audience, sources, text), params)
+            .text,
+            sources,
+        )
+        n = len(sources)
+        better = len(uncited_blocks(again, n)) < len(missing) and _cites(again, n)
+        return {"draft": again if better else text, "first_draft": raw}
 
     def verify(self, state: AgentState) -> AgentState:
         sources = state["relevant"]
@@ -279,6 +299,31 @@ def _log(verified: Verified, elapsed_ms: float) -> None:
                    "supported": c.supported, "entailment": c.entailment, "reason": c.reason,
                    "sentence": c.sentence},
         )  # fmt: skip
+
+
+# A line this long states something; shorter ones are headings, "Key points:" and the like.
+MIN_BLOCK_WORDS = 12
+
+
+def _labels(text: str, sources: int) -> set[int]:
+    """Valid source numbers cited in the text, whatever citation form the model used."""
+    return {
+        n for n in (int(m) for m in _CITE.findall(normalise_citations(text))) if 1 <= n <= sources
+    }
+
+
+def _cites(text: str, sources: int) -> bool:
+    return bool(_labels(text, sources))
+
+
+def uncited_blocks(text: str, sources: int) -> list[str]:
+    """Substantial lines (paragraphs or list items) with no valid citation (#72). The
+    verifier would remove every sentence in them, so a draft with these is re-asked."""
+    return [
+        line
+        for line in (raw.strip() for raw in text.splitlines())
+        if len(line.split()) >= MIN_BLOCK_WORDS and not _labels(line, sources)
+    ]
 
 
 def _resolve_citations(text: str, sources: list[Passage]) -> tuple[str, list[Citation], int]:
