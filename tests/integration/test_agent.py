@@ -103,3 +103,28 @@ def test_answers_a_question_end_to_end_with_citations(engine: Engine) -> None:
     assert len(result.citations) == 2
     assert all("Satender v. CBI, 2022 INSC 735, para" in c.anchor for c in result.citations)
     assert "dismissed" not in " ".join(c.anchor for c in result.citations)
+
+
+def test_neighbours_are_the_paragraphs_either_side_in_the_same_judgment(engine: Engine) -> None:
+    search = DatabaseSearch(engine, FullTextRetriever())
+    with engine.connect() as conn:
+        ids: dict[int, int] = dict(conn.execute(text("SELECT ordinal, id FROM paragraphs")).all())
+
+    found = search.neighbours([ids[1], ids[2]])
+
+    assert [p.paragraph_id for p in found[ids[1]]] == [ids[2]]  # para 1 has no para 0
+    assert [p.paragraph_id for p in found[ids[2]]] == [ids[1], ids[3]]
+    assert "para 3" in found[ids[2]][1].anchor
+    assert search.neighbours([]) == {}
+
+
+def test_a_preamble_is_never_offered_as_a_neighbour(engine: Engine) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE paragraphs SET kind = 'preamble', number = NULL WHERE ordinal = 1")
+        )
+        ids: dict[int, int] = dict(conn.execute(text("SELECT ordinal, id FROM paragraphs")).all())
+
+    found = DatabaseSearch(engine, FullTextRetriever()).neighbours([ids[2]])
+
+    assert [p.paragraph_id for p in found[ids[2]]] == [ids[3]]

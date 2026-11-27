@@ -205,10 +205,12 @@ def _ask(args: argparse.Namespace) -> int:
     settings = get_settings()
     engine = make_engine(settings)
     totals = MemoryRecorder()
+    search = DatabaseSearch(engine, build_retriever(args.strategy, settings))
     agent = Agent(
         build_llm(settings, Fanout(totals, DatabaseRecorder(engine))),
-        DatabaseSearch(engine, build_retriever(args.strategy, settings)),
+        search,
         build_verifier(settings),
+        neighbours=search.neighbours,
     )
     from themis import tracing
 
