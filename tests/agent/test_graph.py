@@ -130,7 +130,9 @@ def test_declines_when_nothing_relevant_is_found_after_the_retry() -> None:
     result = themis.ask("Is there a right to a pet tiger?")
 
     assert result.status == "declined"
-    assert "q1; q2" in result.text
+    assert result.text.startswith("Themis couldn't find a judgment that answers this")
+    assert "q1" not in result.text  # the searches are in queries, not the text (#84)
+    assert result.queries == ["q1", "q2"]
     assert "draft" not in [c.purpose for c in recorder.calls]
 
 
@@ -363,7 +365,7 @@ def test_declines_when_the_little_that_survives_does_not_answer_the_question() -
     result = themis.ask("Can the police arrest someone without a warrant?")
 
     assert result.status == "declined"
-    assert "doesn't answer this question" in result.text
+    assert "doesn't answer your question" in result.text
     assert result.reason == "what the sources support doesn't answer the question"
     assert any(c.supported for c in result.checks)  # one sentence was true, just beside the point
 
@@ -467,7 +469,7 @@ def test_declines_when_no_cited_judgment_mentions_the_act_the_question_names() -
 
     assert judgments.calls == [[1, 2]]
     assert result.status == "declined"
-    assert "None of the judgments Themis found mention the Telecommunications Act" in result.text
+    assert result.text.startswith("Themis couldn't find a judgment on the Telecommunications Act")
     assert result.reason == "no cited judgment mentions the Telecommunications Act"
     assert all(c.supported for c in result.checks)
 

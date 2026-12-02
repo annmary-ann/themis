@@ -76,6 +76,9 @@ button:disabled { opacity: 0.6; cursor: progress; }
 #result { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
 #result.declined #answer { color: var(--warn); }
 #answer p, #answer ul { margin: 0 0 12px; }
+#searches { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+#searches summary { cursor: pointer; }
+#searches ul { margin: 6px 0 0; padding-left: 22px; }
 
 a.marker {
   font-size: 13px;
