@@ -151,13 +151,13 @@ This scores the agent against the 100-question answer set ([docs/evals.md](docs/
 
 **Answer quality** (20 questions, local qwen2.5:3b on a laptop CPU; final answers after the verifier; details and caveats in [docs/results.md](docs/results.md)):
 
-| | Baseline (25 Nov) | After #72 (27 Nov) | + #74 (replayed) |
-|---|---|---|---|
-| Answerable questions with a real answer | 47% | 76% | 76% |
-| Out-of-scope / not-in-corpus questions declined | 100% | 67% | 100% |
-| Key points covered | 10% | 14% | |
-| Citation precision, same judgment as gold | 81% | 73% | |
-| Citation recall vs gold paragraphs | 27% | 38% | |
-| Latency p50 | 283 s | 257 s | |
+| | Baseline (25 Nov) | After #72 (27 Nov) | + #74 (replayed) | + #77 (2 Dec) |
+|---|---|---|---|---|
+| Answerable questions with a real answer | 47% | 76% | 76% | 76% |
+| Out-of-scope / not-in-corpus questions declined | 100% | 67% | 100% | 67% |
+| Key points covered | 10% | 14% | | 25% |
+| Citation precision, same judgment as gold | 81% | 73% | | 81% |
+| Citation recall vs gold paragraphs | 27% | 38% | | 38% |
+| Latency p50 | 283 s | 257 s | | 215 s |
 
-"Real answer" leaves out answers whose kept text didn't address the question: a heading with a label, or one stray sentence. The eval first counted those as answered, and #74 now declines them. No unsupported sentence reached the reader in any run. In the baseline, every wrong decline was a draft the verifier couldn't use: the small model cited nothing, or cited a source by its heading instead of its label. #72 maps headings to labels and asks once more when a paragraph is uncited. #74 stops empty headings from passing as claims, and declines when the little that survives doesn't answer the question.
+"Real answer" leaves out answers whose kept text didn't address the question: a heading with a label, or one stray sentence. The eval first counted those as answered, and #74 now declines them. No unsupported sentence reached the reader in any run. In the baseline, every wrong decline was a draft the verifier couldn't use: the small model cited nothing, or cited a source by its heading instead of its label. #72 maps headings to labels and asks once more when a paragraph is uncited. #74 stops empty headings from passing as claims, and declines when the little that survives doesn't answer the question. #77 lets the grader also consider the paragraphs either side of the best hits, in source slots left free. A small gain in gold paragraphs seen (23 → 24 of 60), within the run-to-run noise of n = 20. The not-in-corpus slip (u08) is a gap in #74's topic check.
