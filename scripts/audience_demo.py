@@ -42,7 +42,13 @@ def main() -> int:
              f"{settings.search_strategy}; {date.today().isoformat()}", ""]  # fmt: skip
     for audience in get_args(Audience):
         usage = MemoryRecorder()
-        agent = Agent(build_llm(settings, usage), search, verifier, neighbours=search.neighbours)
+        agent = Agent(
+            build_llm(settings, usage),
+            search,
+            verifier,
+            neighbours=search.neighbours,
+            judgment_texts=search.judgment_texts,
+        )
         started = time.perf_counter()
         result = agent.ask(args.question, audience)
         seconds = time.perf_counter() - started

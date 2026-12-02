@@ -27,6 +27,9 @@ Search = Callable[[str, SearchFilters, int], Sequence[Passage]]
 # paragraph ids -> the paragraphs either side of each, in the same judgment (#77).
 Neighbours = Callable[[Sequence[int]], Mapping[int, Sequence[Passage]]]
 
+# paragraph ids -> the whole text of each judgment they come from (#79).
+JudgmentTexts = Callable[[Sequence[int]], Sequence[str]]
+
 
 @dataclass(frozen=True, slots=True)
 class Citation:
@@ -66,4 +69,5 @@ class AgentState(TypedDict, total=False):
     first_draft: str  # the first draft, when it was re-asked for citations (#72)
     checks: list[Check]  # set by verify; kept on the result whether it answers or declines
     off_topic: bool  # verify found the kept text doesn't answer the question (#74)
+    missing_statute: str  # the Act the question names that no cited judgment mentions (#79)
     result: AgentResult

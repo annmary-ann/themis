@@ -128,3 +128,14 @@ def test_a_preamble_is_never_offered_as_a_neighbour(engine: Engine) -> None:
     found = DatabaseSearch(engine, FullTextRetriever()).neighbours([ids[2]])
 
     assert [p.paragraph_id for p in found[ids[2]]] == [ids[3]]
+
+
+def test_judgment_texts_are_whole_judgments_in_paragraph_order(engine: Engine) -> None:
+    search = DatabaseSearch(engine, FullTextRetriever())
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT id, text FROM paragraphs ORDER BY ordinal")).all()
+
+    found = search.judgment_texts([rows[2].id, rows[0].id])  # two paragraphs, one judgment
+
+    assert found == ["\n".join(r.text for r in rows)]
+    assert search.judgment_texts([]) == []

@@ -35,10 +35,12 @@ from themis.agent.state import (
     AgentState,
     Audience,
     Citation,
+    JudgmentTexts,
     Neighbours,
     Passage,
     Search,
 )
+from themis.agent.statutes import missing_statute, named_statutes
 from themis.llm.base import Params, structured
 from themis.llm.wrappers import Recording
 from themis.retrieval.base import SearchFilters
@@ -69,6 +71,7 @@ class Agent:
         verifier: Verifier,
         config: AgentConfig | None = None,
         neighbours: Neighbours | None = None,
+        judgment_texts: JudgmentTexts | None = None,
     ) -> None:
         # The verifier is required: no setting, audience or provider switches it off.
         self.llm = llm
@@ -76,6 +79,7 @@ class Agent:
         self.verifier = verifier
         self.config = config or AgentConfig()
         self.neighbours = neighbours
+        self.judgment_texts = judgment_texts
         self._trace_context: Context | None = None  # the current run's span, for its steps
         self.graph = self._build()
 
@@ -208,6 +212,11 @@ class Agent:
         if off_topic(state["question"], verified.text, verified.kept, len(verified.removed)):
             return {"checks": verified.checks, "off_topic": True}
         text, citations, _ = _resolve_citations(verified.text, sources)
+        if self.judgment_texts is not None and named_statutes(state["question"]):
+            cited = sorted({c.paragraph_id for c in citations})
+            statute = missing_statute(state["question"], self.judgment_texts(cited))
+            if statute:
+                return {"checks": verified.checks, "missing_statute": statute}
         note = _note(verified)
         result = AgentResult(
             "answered", text, citations, state.get("tried", []), note, verified.checks,
@@ -227,6 +236,13 @@ class Agent:
                 f"It searched for: {'; '.join(tried)}."
             )
             reason = "what the sources support doesn't answer the question"
+        elif statute := state.get("missing_statute"):
+            text = (
+                f"None of the judgments Themis found mention the {statute}, so what it could "
+                "check against them can't answer this question, and it won't answer. "
+                f"It searched for: {'; '.join(tried)}."
+            )
+            reason = f"no cited judgment mentions the {statute}"
         elif "draft" in state:
             text = (
                 "Themis found judgments on this, but couldn't check any sentence of its "

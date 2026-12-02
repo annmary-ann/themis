@@ -211,6 +211,7 @@ def _ask(args: argparse.Namespace) -> int:
         search,
         build_verifier(settings),
         neighbours=search.neighbours,
+        judgment_texts=search.judgment_texts,
     )
     from themis import tracing
 
