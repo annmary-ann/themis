@@ -40,7 +40,7 @@ from themis.agent.state import (
     Passage,
     Search,
 )
-from themis.agent.statutes import missing_statute, named_statutes
+from themis.agent.statutes import drop_invented_sections, missing_statute, named_statutes
 from themis.agent.tidy import tidy
 from themis.llm.base import Params, structured
 from themis.llm.wrappers import Recording
@@ -108,7 +108,9 @@ class Agent:
             self.llm.for_purpose("rewrite"), prompts.rewrite(state["question"], tried, found),
             prompts.Queries,
         )  # fmt: skip
-        queries = [q.strip() for q in reply.queries if q.strip() and q.strip() not in tried]
+        question = state["question"]
+        queries = list(dict.fromkeys(drop_invented_sections(q, question) for q in reply.queries))
+        queries = [q for q in queries if q and q not in tried]
         if not queries and not tried:
             queries = [state["question"]]
         return {"queries": queries, "attempt": state.get("attempt", 0) + 1}

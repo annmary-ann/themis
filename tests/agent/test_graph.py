@@ -35,7 +35,7 @@ def scripted(
     *,
     in_scope: bool = True,
     years: tuple[int, int] | None = None,
-    queries: Sequence[Sequence[str]] = (["arrest without warrant section 41"],),
+    queries: Sequence[Sequence[str]] = (["arrest without warrant cognisable offence"],),
     grades: Sequence[Sequence[str]] = (["S1", "S2"],),
     draft: str = GOOD_DRAFT,
     judge: bool = False,
@@ -82,7 +82,7 @@ def agent(reply, search: FakeSearch, **config: int) -> tuple[Agent, MemoryRecord
 
 
 def test_answers_with_citations_mapped_to_paragraphs() -> None:
-    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS, NOISE]})
+    search = FakeSearch({"arrest without warrant cognisable offence": [ARREST, REASONS, NOISE]})
     themis, recorder = agent(scripted(), search)
 
     result = themis.ask("Can the police arrest someone without a warrant?")
@@ -90,7 +90,7 @@ def test_answers_with_citations_mapped_to_paragraphs() -> None:
     assert result.status == "answered"
     assert [(c.label, c.paragraph_id) for c in result.citations] == [("S1", 1), ("S2", 2)]
     assert result.citations[0].anchor == ARREST.anchor
-    assert result.queries == ["arrest without warrant section 41"]
+    assert result.queries == ["arrest without warrant cognisable offence"]
     assert [c.purpose for c in recorder.calls] == ["classify", "rewrite", "grade", "draft"]
     assert [(c.label, c.method, c.supported) for c in result.checks] == [
         ("S1", "nli", True),
@@ -123,6 +123,16 @@ def test_too_little_relevant_triggers_one_rewrite_and_keeps_what_was_found() -> 
     assert {c.paragraph_id for c in result.citations} == {1, 2}
 
 
+def test_a_section_number_the_question_does_not_give_never_reaches_the_search() -> None:
+    search = FakeSearch({"bail for drunk driving IPC": [ARREST, REASONS]})
+    reply = scripted(queries=[["bail for drunk driving Section 305 IPC"]], draft=GOOD_DRAFT)
+    themis, _ = agent(reply, search)
+
+    result = themis.ask("Can a drunk and drive case get a bail?")
+
+    assert result.queries == ["bail for drunk driving IPC"]
+
+
 def test_declines_when_nothing_relevant_is_found_after_the_retry() -> None:
     search = FakeSearch({"q1": [NOISE], "q2": [NOISE]})
     themis, recorder = agent(scripted(queries=[["q1"], ["q2"]], grades=[[], []]), search)
@@ -137,7 +147,7 @@ def test_declines_when_nothing_relevant_is_found_after_the_retry() -> None:
 
 
 def test_year_range_from_the_question_becomes_a_search_filter() -> None:
-    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    search = FakeSearch({"arrest without warrant cognisable offence": [ARREST, REASONS]})
     themis, _ = agent(scripted(years=(2020, 2022)), search)
 
     themis.ask("What did the court say about arrests in 2020-2022?")
@@ -165,7 +175,7 @@ def test_citations_to_sources_never_given_are_removed() -> None:
 
 
 def test_planted_fake_citations_never_reach_the_answer() -> None:
-    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    search = FakeSearch({"arrest without warrant cognisable offence": [ARREST, REASONS]})
     draft = (
         f"{GOOD_DRAFT} Bail is a right in every case [S7]. "
         "The court awarded ten lakh rupees as compensation [S1]. Arrests are always illegal."
@@ -184,7 +194,7 @@ def test_planted_fake_citations_never_reach_the_answer() -> None:
 
 
 def test_declines_when_verification_leaves_nothing() -> None:
-    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    search = FakeSearch({"arrest without warrant cognisable offence": [ARREST, REASONS]})
     draft = "The court awarded ten lakh rupees [S1]. Bail is a right [S9]."
     themis, recorder = agent(scripted(draft=draft), search)
 
@@ -199,7 +209,7 @@ def test_declines_when_verification_leaves_nothing() -> None:
 
 
 def test_uncertain_sentences_are_judged_by_the_model_and_recorded_as_verify() -> None:
-    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    search = FakeSearch({"arrest without warrant cognisable offence": [ARREST, REASONS]})
     draft = "Police may arrest for any offence whatsoever without a warrant [S1]."
     themis, recorder = agent(scripted(draft=draft, judge=False), search)
 
@@ -222,7 +232,7 @@ def test_graph_diagram_has_every_step() -> None:
 @pytest.mark.parametrize("audience", ["general", "student", "practitioner"])
 def test_audience_changes_only_the_draft_prompt(audience: str) -> None:
     provider = FakeProvider(scripted())
-    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    search = FakeSearch({"arrest without warrant cognisable offence": [ARREST, REASONS]})
     Agent(Recording(provider, MemoryRecorder()), search, Verifier(OverlapNLI())).ask(
         "Arrest?",
         audience,  # type: ignore[arg-type]
@@ -282,7 +292,7 @@ UNCITED_DRAFT = (
 
 
 def test_a_draft_with_an_uncited_paragraph_is_asked_again_once() -> None:
-    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    search = FakeSearch({"arrest without warrant cognisable offence": [ARREST, REASONS]})
     themis, recorder = agent(scripted(draft=UNCITED_DRAFT, recite=GOOD_DRAFT), search)
 
     states = [update for _, update in themis.steps("Can the police arrest without a warrant?")]
@@ -301,7 +311,7 @@ def test_a_draft_with_an_uncited_paragraph_is_asked_again_once() -> None:
 
 
 def test_the_first_draft_is_kept_when_asking_again_does_not_help() -> None:
-    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    search = FakeSearch({"arrest without warrant cognisable offence": [ARREST, REASONS]})
     themis, recorder = agent(
         scripted(draft=UNCITED_DRAFT, recite=UNCITED_DRAFT + " Again."), search
     )
@@ -313,7 +323,7 @@ def test_the_first_draft_is_kept_when_asking_again_does_not_help() -> None:
 
 
 def test_a_well_cited_draft_is_not_asked_again() -> None:
-    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    search = FakeSearch({"arrest without warrant cognisable offence": [ARREST, REASONS]})
     themis, recorder = agent(scripted(), search)  # recite=None: asking again would fail
 
     themis.ask("Can the police arrest without a warrant?")
@@ -337,7 +347,7 @@ def test_uncited_blocks_ignores_headings_and_counts_any_citation_form() -> None:
 
 
 def test_a_draft_citing_source_headings_is_labelled_without_asking_again() -> None:
-    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS]})
+    search = FakeSearch({"arrest without warrant cognisable offence": [ARREST, REASONS]})
     draft = (
         "Section 41 lets police arrest without a warrant [A v. State, 2022 INSC 1, para 20]. "
         "The officer must record reasons for the arrest [A v. State, 2022 INSC 1, para 21]."
@@ -352,7 +362,7 @@ def test_a_draft_citing_source_headings_is_labelled_without_asking_again() -> No
 
 
 def test_declines_when_the_little_that_survives_does_not_answer_the_question() -> None:
-    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS, NOISE]})
+    search = FakeSearch({"arrest without warrant cognisable offence": [ARREST, REASONS, NOISE]})
     draft = (
         "The court awarded ten lakh rupees as compensation [S1]. "
         "Every undertrial must be released at once [S2]. "
@@ -385,7 +395,7 @@ class FakeNeighbours:
 
 
 def neighbour_agent(grades, around, **config: int):  # type: ignore[no-untyped-def]
-    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS, NOISE]})
+    search = FakeSearch({"arrest without warrant cognisable offence": [ARREST, REASONS, NOISE]})
     recorder = MemoryRecorder()
     llm = Recording(FakeProvider(scripted(grades=grades)), recorder)
     neighbours = FakeNeighbours(around)
@@ -454,7 +464,7 @@ class FakeJudgments:
 
 
 def statute_agent(texts: dict[int, str]) -> tuple[Agent, FakeJudgments]:
-    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS, NOISE]})
+    search = FakeSearch({"arrest without warrant cognisable offence": [ARREST, REASONS, NOISE]})
     llm = Recording(FakeProvider(scripted()), MemoryRecorder())
     judgments = FakeJudgments(texts)
     themis = Agent(llm, search, Verifier(OverlapNLI()), judgment_texts=judgments)

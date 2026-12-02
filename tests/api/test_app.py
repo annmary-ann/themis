@@ -27,7 +27,7 @@ from themis.llm.wrappers import Recorder, Recording
 from themis.retrieval.base import SearchFilters
 from themis.verify.verifier import Verifier
 
-QUERY = "arrest without warrant section 41"
+QUERY = "arrest without warrant cognisable offence"
 FAKE = "The court awarded ten lakh rupees as compensation [S1]."
 
 

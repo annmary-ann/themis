@@ -1,6 +1,11 @@
 import pytest
 
-from themis.agent.statutes import mentions, missing_statute, named_statutes
+from themis.agent.statutes import (
+    drop_invented_sections,
+    mentions,
+    missing_statute,
+    named_statutes,
+)
 
 
 @pytest.mark.parametrize(
@@ -77,3 +82,31 @@ def test_one_judgment_mentioning_any_named_statute_is_enough() -> None:
 
 def test_a_question_naming_no_statute_is_never_declined() -> None:
     assert missing_statute("Can the police arrest without a warrant?", []) is None
+
+
+QUESTION = "Can a drunk and drive case get a bail"
+
+
+@pytest.mark.parametrize(
+    ("query", "kept"),
+    [
+        ("Can a person accused of Section 305 IPC obtain bail in India?",
+         "Can a person accused of IPC obtain bail in India?"),
+        ("tariff revision under Section 12 of the Electricity Act",
+         "tariff revision under the Electricity Act"),
+        ("Sections 12 and 25 of the Act", "the Act"),
+        ("S. 41A CrPC notice", "CrPC notice"),
+        ("deduction u/s 37(1) Income Tax Act", "deduction Income Tax Act"),
+        ("bail for drunk driving under the Motor Vehicles Act",
+         "bail for drunk driving under the Motor Vehicles Act"),
+    ],
+)  # fmt: skip
+def test_section_numbers_the_question_does_not_give_are_dropped(query: str, kept: str) -> None:
+    assert drop_invented_sections(query, QUESTION) == kept
+
+
+def test_section_numbers_from_the_question_are_kept() -> None:
+    question = "Can a purchaser claim the acquisition lapsed under Section 24(2) of the 2013 Act?"
+    query = "lapse of acquisition Section 24(2) of the 2013 Act subsequent purchaser"
+
+    assert drop_invented_sections(query, question) == query
