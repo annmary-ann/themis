@@ -417,7 +417,19 @@ def test_neighbours_never_push_the_draft_past_its_source_budget() -> None:
 
     state = themis.grade({"question": "q", "candidates": [ARREST, REASONS, NOISE]})
 
-    assert [p.paragraph_id for p in state["relevant"]] == [1, 4, 2]
+    assert [p.paragraph_id for p in state["relevant"]] == [1, 4, 2]  # 1 free slot, 1 neighbour
+
+
+def test_neighbours_never_push_a_graded_hit_out() -> None:
+    # neighbours-v1: placing neighbours first and cutting at the budget dropped gold hits
+    around = {1: [BEFORE], 2: [AFTER]}
+    themis, recorder, neighbours = neighbour_agent([["S1", "S2"]], around, max_sources=2)
+
+    state = themis.grade({"question": "q", "candidates": [ARREST, REASONS, NOISE]})
+
+    assert [p.paragraph_id for p in state["relevant"]] == [1, 2]
+    assert neighbours.calls == []  # no free slot: no lookup and no second grade call
+    assert len([c for c in recorder.calls if c.purpose == "grade"]) == 1
 
 
 def test_no_neighbours_when_nothing_new_is_relevant() -> None:

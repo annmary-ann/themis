@@ -127,7 +127,8 @@ class Agent:
         kept = list(state.get("relevant", []))
         if candidates:
             new = self._grade(state["question"], candidates)
-            kept += self._with_neighbours(state["question"], new, [*kept, *candidates])
+            room = self.config.max_sources - len(kept) - len(new)
+            kept += self._with_neighbours(state["question"], new, [*kept, *candidates], room)
         return {"relevant": kept[: self.config.max_sources]}
 
     def _grade(self, question: str, passages: Sequence[Passage]) -> list[Passage]:
@@ -138,13 +139,16 @@ class Agent:
         return [p for i, p in enumerate(passages, start=1) if f"S{i}" in chosen]
 
     def _with_neighbours(
-        self, question: str, kept: list[Passage], seen: Sequence[Passage]
+        self, question: str, kept: list[Passage], seen: Sequence[Passage], room: int
     ) -> list[Passage]:
         """``kept`` with the relevant neighbours of its best hits placed right after them
         (#77). The neighbours go through the grader like any candidate, so only the ones it
-        judges relevant are added, and the draft's source budget is unchanged."""
+        judges relevant are added. They only fill ``room``, the source slots the graded hits
+        leave free: a neighbour never pushes a graded hit out of the draft's sources.
+        Measured in ``neighbours-v1``, letting them crowd out lower-ranked hits lost more
+        gold paragraphs than the neighbours found."""
         parents = kept[: self.config.neighbours_of]
-        if self.neighbours is None or not parents:
+        if self.neighbours is None or not parents or room <= 0:
             return kept
         ids = {p.paragraph_id for p in seen}
         offered: dict[int, list[Passage]] = {}
@@ -161,7 +165,10 @@ class Agent:
         merged: list[Passage] = []
         for p in kept:
             merged.append(p)
-            merged += [n for n in offered.get(p.paragraph_id, []) if n.paragraph_id in relevant]
+            for n in offered.get(p.paragraph_id, []):
+                if n.paragraph_id in relevant and room > 0:
+                    merged.append(n)
+                    room -= 1
         return merged
 
     def draft(self, state: AgentState) -> AgentState:
