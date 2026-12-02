@@ -243,6 +243,27 @@ Names are matched loosely so a correct answer isn't lost to wording. The name's 
 
 **Limit:** it only knows names that end in Act, Code, Sanhita or Adhiniyam and start with a capital: "the Constitution", "the CrPC" or "Section 24(2) of the 2013 Act" name nothing, and the check stays out of the way. A judgment that only mentions the statute in passing still passes.
 
+### One question, three audiences (#37)
+
+`poe audience-demo` asks one question for every audience with the real model. Question h07: *"To convict for poppy straw under the NDPS Act, must the prosecution prove the plant was papaver somniferum L?"* Model qwen2.5:3b on a laptop CPU, 2 Dec 2026.
+
+**First run: three differently written answers, all verified.**
+
+| | general | student | practitioner |
+|---|---|---|---|
+| Status | answered | answered | answered |
+| Citations supported | 2 of 6 | 3 of 8 | 14 of 44 |
+| Words | 102 | 140 | 467 |
+| Model calls / time | 5 / 161 s | 7 / 550 s | 18 / 552 s |
+
+The general answer opens with "No, the prosecution does not need to prove the plant is papaver somniferum L." and lists one source. The student answer gives the holding and the reasoning from the definition of "opium poppy" in Section 2(xvii). The practitioner answer gives the holding with full pinpoints, but **repeated the same paragraph four times**. Every copy was true, so the verifier kept them all and checked the same citations again each time, which is why it took 18 calls. The student answer also showed "[1] [2] [3] [1]".
+
+**Fix:** `agent/tidy.py` drops, before verification, any sentence whose words (citations aside) repeat an earlier one, and any label repeated within one group of adjacent citations. It only deletes, never rewords.
+
+**Second run, with the fix:** the practitioner answer had no repeats (7 calls, 239 s). But general and student were declined, because no sentence was supported. That didn't come from the fix. Search had already found different paragraphs before any draft was written (the general run read 1,442 more input tokens over the same 5 calls), and the fix only touches the draft. Even at temperature 0, Ollama on a CPU doesn't repeat itself exactly, the same run-to-run variation the answer evals show. The second practitioner answer also starts with a fragment ("'s conditions and exceptions are…"), filed as #81.
+
+**Status of the done-when:** the first run shows the same question getting three differently written answers that all pass the same verification, and `tests/agent/test_audiences.py` proves the evidence rules are identical. Whether a given question is answered for every audience on a given run depends on the small model.
+
 ### Earlier partial runs (24 Nov 2026)
 
 A 3-question smoke run and a first 20-question run (stopped after 7 when the laptop ran out of memory) found the problems #65 fixed. The model cited one paragraph per group of sentences, so correct drafts were declined (s04) or lost key points (k13), and the 3B scope check sometimes wrongly called answerable questions out of scope. They aren't comparable to the baseline: older code, and too few questions.

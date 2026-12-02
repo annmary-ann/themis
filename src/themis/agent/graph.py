@@ -41,6 +41,7 @@ from themis.agent.state import (
     Search,
 )
 from themis.agent.statutes import missing_statute, named_statutes
+from themis.agent.tidy import tidy
 from themis.llm.base import Params, structured
 from themis.llm.wrappers import Recording
 from themis.retrieval.base import SearchFilters
@@ -184,18 +185,20 @@ class Agent:
             .complete(prompts.draft(state["question"], audience, sources), params)
             .text
         )
-        text = label_by_anchor(raw, sources)  # "[A v. B, 2022 INSC 1, para 4]" -> "[S2]"
+        text = tidy(label_by_anchor(raw, sources))  # "[A v. B, … para 4]" -> "[S2]", no repeats
         missing = uncited_blocks(text, len(sources))
         if not missing:
             return {"draft": text}
         # Small models often write a whole answer without a single citation, and the
         # verifier then (rightly) keeps nothing (#72). Ask once more; keep whichever
         # version leaves fewer substantial blocks uncited.
-        again = label_by_anchor(
-            self.llm.for_purpose("recite")
-            .complete(prompts.recite(state["question"], audience, sources, text), params)
-            .text,
-            sources,
+        again = tidy(
+            label_by_anchor(
+                self.llm.for_purpose("recite")
+                .complete(prompts.recite(state["question"], audience, sources, text), params)
+                .text,
+                sources,
+            )
         )
         n = len(sources)
         better = len(uncited_blocks(again, n)) < len(missing) and _cites(again, n)
