@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 import re
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -30,7 +30,15 @@ from themis import tracing
 from themis.agent import present, prompts
 from themis.agent.anchors import label_by_anchor
 from themis.agent.relevance import off_topic
-from themis.agent.state import AgentResult, AgentState, Audience, Citation, Passage, Search
+from themis.agent.state import (
+    AgentResult,
+    AgentState,
+    Audience,
+    Citation,
+    Neighbours,
+    Passage,
+    Search,
+)
 from themis.llm.base import Params, structured
 from themis.llm.wrappers import Recording
 from themis.retrieval.base import SearchFilters
@@ -47,6 +55,10 @@ class AgentConfig:
     max_sources: int = 8  # relevant paragraphs the draft sees
     min_relevant: int = 2  # fewer than this on the first try triggers one retry
     max_attempts: int = 2  # first try + one rewrite
+    # The paragraphs either side of this many of the best new hits are offered to the
+    # grader too (#77): the paragraph that settles a point often sits next to the one
+    # search found.
+    neighbours_of: int = 3
 
 
 class Agent:
@@ -56,12 +68,14 @@ class Agent:
         search: Search,
         verifier: Verifier,
         config: AgentConfig | None = None,
+        neighbours: Neighbours | None = None,
     ) -> None:
         # The verifier is required: no setting, audience or provider switches it off.
         self.llm = llm
         self.search = search
         self.verifier = verifier
         self.config = config or AgentConfig()
+        self.neighbours = neighbours
         self._trace_context: Context | None = None  # the current run's span, for its steps
         self.graph = self._build()
 
@@ -112,13 +126,50 @@ class Agent:
         candidates = state.get("candidates", [])
         kept = list(state.get("relevant", []))
         if candidates:
-            reply, _ = structured(
-                self.llm.for_purpose("grade"), prompts.grade(state["question"], candidates),
-                prompts.Grades,
-            )  # fmt: skip
-            chosen = {label.strip().upper() for label in reply.relevant}
-            kept += [p for i, p in enumerate(candidates, start=1) if f"S{i}" in chosen]
+            new = self._grade(state["question"], candidates)
+            room = self.config.max_sources - len(kept) - len(new)
+            kept += self._with_neighbours(state["question"], new, [*kept, *candidates], room)
         return {"relevant": kept[: self.config.max_sources]}
+
+    def _grade(self, question: str, passages: Sequence[Passage]) -> list[Passage]:
+        reply, _ = structured(
+            self.llm.for_purpose("grade"), prompts.grade(question, passages), prompts.Grades
+        )
+        chosen = {label.strip().upper() for label in reply.relevant}
+        return [p for i, p in enumerate(passages, start=1) if f"S{i}" in chosen]
+
+    def _with_neighbours(
+        self, question: str, kept: list[Passage], seen: Sequence[Passage], room: int
+    ) -> list[Passage]:
+        """``kept`` with the relevant neighbours of its best hits placed right after them
+        (#77). The neighbours go through the grader like any candidate, so only the ones it
+        judges relevant are added. They only fill ``room``, the source slots the graded hits
+        leave free: a neighbour never pushes a graded hit out of the draft's sources.
+        Measured in ``neighbours-v1``, letting them crowd out lower-ranked hits lost more
+        gold paragraphs than the neighbours found."""
+        parents = kept[: self.config.neighbours_of]
+        if self.neighbours is None or not parents or room <= 0:
+            return kept
+        ids = {p.paragraph_id for p in seen}
+        offered: dict[int, list[Passage]] = {}
+        found = self.neighbours([p.paragraph_id for p in parents])
+        for parent in parents:
+            for n in found.get(parent.paragraph_id, ()):
+                if n.paragraph_id not in ids:
+                    ids.add(n.paragraph_id)
+                    offered.setdefault(parent.paragraph_id, []).append(n)
+        extra = [n for ns in offered.values() for n in ns]
+        if not extra:
+            return kept
+        relevant = {p.paragraph_id for p in self._grade(question, extra)}
+        merged: list[Passage] = []
+        for p in kept:
+            merged.append(p)
+            for n in offered.get(p.paragraph_id, []):
+                if n.paragraph_id in relevant and room > 0:
+                    merged.append(n)
+                    room -= 1
+        return merged
 
     def draft(self, state: AgentState) -> AgentState:
         sources = state["relevant"]

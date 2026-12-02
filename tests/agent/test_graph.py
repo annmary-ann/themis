@@ -366,3 +366,76 @@ def test_declines_when_the_little_that_survives_does_not_answer_the_question() -
     assert "doesn't answer this question" in result.text
     assert result.reason == "what the sources support doesn't answer the question"
     assert any(c.supported for c in result.checks)  # one sentence was true, just beside the point
+
+
+BEFORE = Passage(4, "[A v. State, 2022 INSC 1, para 19]", "Arrest is a serious matter for liberty.")
+AFTER = Passage(5, "[A v. State, 2022 INSC 1, para 22]", "Reasons must be recorded in writing.")
+
+
+class FakeNeighbours:
+    def __init__(self, around: dict[int, list[Passage]]) -> None:
+        self.around = around
+        self.calls: list[list[int]] = []
+
+    def __call__(self, ids: Sequence[int]) -> dict[int, list[Passage]]:
+        self.calls.append(list(ids))
+        return {i: self.around[i] for i in ids if i in self.around}
+
+
+def neighbour_agent(grades, around, **config: int):  # type: ignore[no-untyped-def]
+    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS, NOISE]})
+    recorder = MemoryRecorder()
+    llm = Recording(FakeProvider(scripted(grades=grades)), recorder)
+    neighbours = FakeNeighbours(around)
+    themis = Agent(llm, search, Verifier(OverlapNLI()), AgentConfig(**config), neighbours)
+    return themis, recorder, neighbours
+
+
+def test_relevant_neighbours_of_the_best_hits_are_graded_and_placed_after_them() -> None:
+    around = {1: [BEFORE, REASONS], 2: [ARREST, AFTER]}  # REASONS/ARREST were already candidates
+    themis, recorder, neighbours = neighbour_agent([["S1", "S2"], ["S1", "S2"]], around)
+
+    state = themis.grade({"question": "q", "candidates": [ARREST, REASONS, NOISE]})
+
+    assert neighbours.calls == [[1, 2]]
+    assert [p.paragraph_id for p in state["relevant"]] == [1, 4, 2, 5]
+    grade_calls = [c for c in recorder.calls if c.purpose == "grade"]
+    assert len(grade_calls) == 2  # candidates, then only the new neighbours
+
+
+def test_neighbours_the_grader_rejects_are_not_added() -> None:
+    themis, _, _ = neighbour_agent([["S1"], []], {1: [BEFORE]})
+
+    state = themis.grade({"question": "q", "candidates": [ARREST, REASONS, NOISE]})
+
+    assert [p.paragraph_id for p in state["relevant"]] == [1]
+
+
+def test_neighbours_never_push_the_draft_past_its_source_budget() -> None:
+    themis, _, _ = neighbour_agent([["S1", "S2"], ["S1", "S2"]],
+                                   {1: [BEFORE], 2: [AFTER]}, max_sources=3)  # fmt: skip
+
+    state = themis.grade({"question": "q", "candidates": [ARREST, REASONS, NOISE]})
+
+    assert [p.paragraph_id for p in state["relevant"]] == [1, 4, 2]  # 1 free slot, 1 neighbour
+
+
+def test_neighbours_never_push_a_graded_hit_out() -> None:
+    # neighbours-v1: placing neighbours first and cutting at the budget dropped gold hits
+    around = {1: [BEFORE], 2: [AFTER]}
+    themis, recorder, neighbours = neighbour_agent([["S1", "S2"]], around, max_sources=2)
+
+    state = themis.grade({"question": "q", "candidates": [ARREST, REASONS, NOISE]})
+
+    assert [p.paragraph_id for p in state["relevant"]] == [1, 2]
+    assert neighbours.calls == []  # no free slot: no lookup and no second grade call
+    assert len([c for c in recorder.calls if c.purpose == "grade"]) == 1
+
+
+def test_no_neighbours_when_nothing_new_is_relevant() -> None:
+    themis, recorder, neighbours = neighbour_agent([[]], {1: [BEFORE]})
+
+    themis.grade({"question": "q", "candidates": [ARREST, REASONS, NOISE]})
+
+    assert neighbours.calls == []
+    assert len([c for c in recorder.calls if c.purpose == "grade"]) == 1

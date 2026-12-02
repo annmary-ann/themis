@@ -193,6 +193,41 @@ Every other answered record is unchanged: no answer that addresses its question 
 
 **Limit:** the topic-word check can't tell a relevant paraphrase that shares no words with the question from an irrelevant sentence. It only acts after heavy pruning, which is why a short on-topic survivor (c02: "the Pharmacy Council's power to regulate does not include a power to prohibit…") is kept. A live run on all 15 decline questions would add the model's own variation; the replay covers the decisions.
 
+### Paragraphs next to the best hits (#77): `neighbours-v1`, `neighbours-v2`
+
+**Problem:** the draft only sees what search and the grader pick, and the paragraph that settles a point is often the one just before or after a hit. In s01 the right judgment was found, but not the paragraph with the holding.
+
+**Change:** after grading, the paragraphs at ±1 in the same judgment as the top 3 new hits (preamble excluded, 37 ms) go through one more grade call. The relevant ones are placed right after the hit they sit next to.
+
+**First version, `neighbours-v1`: worse.** Neighbours were inserted after their parent and the list was then cut at the 8-source limit, so they pushed lower-ranked graded hits out. t16 lost 4 gold paragraphs this way, and t24 and t10 one each. The neighbours themselves found 3 (h03, t16). Gold paragraphs among the sources the draft saw fell from 23/60 to 17/60. (Three short lists, c03, h11 and k07, also lost a gold hit because the first grade call kept fewer hits that time. That's sampling, not the change: the code only adds to that list.)
+
+**Fix, `neighbours-v2`:** neighbours only fill the source slots the graded hits leave free. With no free slot there is no lookup and no extra model call.
+
+Same 20 questions and seed as `recite-v2`, same model and settings, 0 errors:
+
+| | recite-v2 | neighbours-v1 | neighbours-v2 |
+|---|---|---|---|
+| Gold paragraphs among the sources the draft saw (mean per question) | 59% | 45% | **65%** |
+| Same, pooled over all 60 gold paragraphs | 23/60 | 17/60 | 24/60 |
+| Answerable questions with a real answer | 13/17 (with #74, replayed) | - | 13/17 |
+| Out-of-scope / not-in-corpus questions declined | 3/3 (with #74, replayed) | 2/3 | 2/3, see u08 below |
+| Key points covered, final | 14% | 16% | 25% |
+| Citation precision vs gold, final (lower bound) | 35% | 21% | 43% |
+| Citation precision, same judgment as gold, final | 73% | 81% | 81% |
+| Citation recall vs gold, final | 38% | 23% | 38% |
+| Drafts re-asked for citations | 11/20 | 8/20 | 6/20 |
+| Latency p50 / p95 | 257 s / 509 s | 338 s / 651 s | 215 s / 404 s |
+| Model calls / tokens per question | 6.9 / 8,815 | 6.75 / 8,148 | 5.55 / 6,795 |
+
+**What it says:**
+1. **The fix removed the harm. The gain is small.** Pooled, the draft saw one more gold paragraph than in `recite-v2` (24 vs 23 of 60), and only one came from a neighbour: in h03, para 39 was offered as the neighbour of para 40, and the draft had seen no gold paragraph before. t03 gained one and t10 lost one through the grader keeping different hits, not through neighbours. The per-question mean moves more (59% → 65%) because h03 has a single gold paragraph.
+2. **Final citation quality went up** (precision 35% → 43%, key points 14% → 25%) with recall unchanged. With n = 20 and a sampling model, that's a direction, not a measured effect. The model writes the search queries, and they differed from `recite-v2` in 6 of 17 questions.
+3. **Real answers are unchanged at 13/17**, but they aren't the same 13. s01 and k24 are now answered (s01 is the question that motivated #77, though no neighbour was added there). c03, h03, t10 and t16 were declined. In c03 and t16 the draft saw exactly the same gold paragraphs as before, and in h03 one more, so these declines come from drafting and verification, not from this change.
+4. **No extra cost.** The extra grade call only runs when there's room, and this run happened to need fewer citation re-asks, so calls, tokens and latency all came out lower.
+5. **One not-in-corpus question got a non-answer (u08).** It asks about the Telecommunications Act, 2023. The kept sentence is about the jurisdiction of consumer forums. #74's topic-word check let it through because "interpretation" and "interpreted" share their first five letters. Follow-up: the check should ignore question words like "interpreted" and match on the subject (the Act).
+
+**Running note:** the three runs span 25 Nov to 2 Dec. `neighbours-v1` was resumed twice, and 8 questions that failed while Ollama was updating were removed and re-asked. Ollama went from the version used for `recite-v2` to 0.40.19 during `neighbours-v1`. The model weights (`qwen2.5:3b`) and all settings are the same.
+
 ### Earlier partial runs (24 Nov 2026)
 
 A 3-question smoke run and a first 20-question run (stopped after 7 when the laptop ran out of memory) found the problems #65 fixed. The model cited one paragraph per group of sentences, so correct drafts were declined (s04) or lost key points (k13), and the 3B scope check sometimes wrongly called answerable questions out of scope. They aren't comparable to the baseline: older code, and too few questions.

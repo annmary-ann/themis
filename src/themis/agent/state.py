@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, TypedDict
 
@@ -23,6 +23,9 @@ class Passage:
 
 # (query, filters, limit) -> passages, best first. Wraps a Retriever and the database.
 Search = Callable[[str, SearchFilters, int], Sequence[Passage]]
+
+# paragraph ids -> the paragraphs either side of each, in the same judgment (#77).
+Neighbours = Callable[[Sequence[int]], Mapping[int, Sequence[Passage]]]
 
 
 @dataclass(frozen=True, slots=True)
