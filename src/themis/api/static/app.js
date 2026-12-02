@@ -207,6 +207,11 @@ function showFinal(final, audience, started) {
     $("answer").replaceChildren(el("p", final.text));
     $("sources-block").hidden = true;
   }
+  // The searches are shown folded away on a decline only (#84).
+  const queries = final.status === "declined" ? final.queries || [] : [];
+  $("search-list").replaceChildren(...queries.map((q) => el("li", q)));
+  $("searches").hidden = queries.length === 0;
+  $("searches").open = false;
   const cited = final.checks.filter((c) => c.label !== null);
   const supported = cited.filter((c) => c.supported).length;
   const seconds = ((performance.now() - started) / 1000).toFixed(0);

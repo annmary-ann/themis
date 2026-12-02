@@ -48,6 +48,8 @@ from themis.retrieval.base import SearchFilters
 from themis.verify.verifier import Verified, Verifier, normalise_citations
 
 _CITE = re.compile(r"\[S(\d+)\]")
+_CORPUS = "It only has Supreme Court of India judgments from 2015 to 2024."
+_TRY = "Naming the statute or section, or asking about one narrower point, may help."
 log = logging.getLogger("themis.verify")
 
 
@@ -232,31 +234,32 @@ class Agent:
         if not state.get("in_scope", True):
             text = f"This is outside what Themis can answer. {prompts.SCOPE}"
             reason = state.get("scope_reason", "")
+        # One plain sentence first; the searches it tried go in result.queries, which the
+        # page shows folded away, not in the text (#84).
         elif state.get("off_topic"):
             text = (
-                "Themis found related judgments, but the little it could check against them "
-                "doesn't answer this question, so it won't answer. "
-                f"It searched for: {'; '.join(tried)}."
+                f"Themis couldn't find a judgment that answers this. {_CORPUS} The "
+                "judgments it found are about related points, and what it could check "
+                f"against them doesn't answer your question, so it won't answer. {_TRY}"
             )
             reason = "what the sources support doesn't answer the question"
         elif statute := state.get("missing_statute"):
             text = (
-                f"None of the judgments Themis found mention the {statute}, so what it could "
-                "check against them can't answer this question, and it won't answer. "
-                f"It searched for: {'; '.join(tried)}."
+                f"Themis couldn't find a judgment on the {statute}. {_CORPUS} The "
+                "judgments it found don't mention it, so it won't answer from them."
             )
             reason = f"no cited judgment mentions the {statute}"
         elif "draft" in state:
             text = (
                 "Themis found judgments on this, but couldn't check any sentence of its "
-                "answer against them, so it won't answer rather than risk a wrong citation. "
-                f"It searched for: {'; '.join(tried)}."
+                "answer against them, so it won't answer rather than risk a wrong "
+                f"citation. {_TRY}"
             )
             reason = "no sentence of the draft was supported by its cited paragraphs"
         else:
             text = (
-                "The judgments don't settle this question, so Themis won't guess. "
-                f"It searched for: {'; '.join(tried)}, and found no paragraph that answers it."
+                f"Themis couldn't find a judgment that answers this, so it won't guess. "
+                f"{_CORPUS} {_TRY}"
             )
             reason = "no relevant paragraphs after retrying the search"
         checks = state.get("checks", [])
