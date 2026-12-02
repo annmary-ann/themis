@@ -439,3 +439,51 @@ def test_no_neighbours_when_nothing_new_is_relevant() -> None:
 
     assert neighbours.calls == []
     assert len([c for c in recorder.calls if c.purpose == "grade"]) == 1
+
+
+class FakeJudgments:
+    def __init__(self, texts: dict[int, str]) -> None:
+        self.texts = texts
+        self.calls: list[list[int]] = []
+
+    def __call__(self, ids: Sequence[int]) -> list[str]:
+        self.calls.append(list(ids))
+        return [self.texts[i] for i in ids]
+
+
+def statute_agent(texts: dict[int, str]) -> tuple[Agent, FakeJudgments]:
+    search = FakeSearch({"arrest without warrant section 41": [ARREST, REASONS, NOISE]})
+    llm = Recording(FakeProvider(scripted()), MemoryRecorder())
+    judgments = FakeJudgments(texts)
+    themis = Agent(llm, search, Verifier(OverlapNLI()), judgment_texts=judgments)
+    return themis, judgments
+
+
+def test_declines_when_no_cited_judgment_mentions_the_act_the_question_names() -> None:
+    # u08: a true, fully supported answer from judgments about another statute
+    themis, judgments = statute_agent({1: "Code of Criminal Procedure", 2: "the CrPC"})
+
+    result = themis.ask("Can the police arrest without a warrant under the Telecommunications Act?")
+
+    assert judgments.calls == [[1, 2]]
+    assert result.status == "declined"
+    assert "None of the judgments Themis found mention the Telecommunications Act" in result.text
+    assert result.reason == "no cited judgment mentions the Telecommunications Act"
+    assert all(c.supported for c in result.checks)
+
+
+def test_answers_when_a_cited_judgment_mentions_the_act_in_other_words() -> None:
+    themis, _ = statute_agent({1: "an offence under the I.P.C.", 2: "the Indian Penal Code"})
+
+    result = themis.ask("Can the police arrest without a warrant under the Indian Penal Code?")
+
+    assert result.status == "answered"
+
+
+def test_questions_naming_no_statute_never_look_up_judgments() -> None:
+    themis, judgments = statute_agent({})
+
+    result = themis.ask("Can the police arrest someone without a warrant?")
+
+    assert result.status == "answered"
+    assert judgments.calls == []

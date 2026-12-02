@@ -449,7 +449,13 @@ def build_services(settings: Settings) -> Services:
     def agent(recorder: Recorder) -> Agent:
         llm = build_llm(settings, Fanout(recorder, DatabaseRecorder(engine)))
         search = DatabaseSearch(engine, retriever(settings.search_strategy))
-        return Agent(llm, search, verifier(), neighbours=search.neighbours)
+        return Agent(
+            llm,
+            search,
+            verifier(),
+            neighbours=search.neighbours,
+            judgment_texts=search.judgment_texts,
+        )
 
     def paragraph_refs(ids: Sequence[int]) -> dict[int, schemas.ParagraphRef]:
         with engine.connect() as conn:

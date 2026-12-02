@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import Connection, Engine, and_, select
+from sqlalchemy import Connection, Engine, and_, func, literal, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 
 from themis.agent.state import Passage
 from themis.ingest.paragraphs import Paragraph, citation_anchor
@@ -70,3 +71,21 @@ class DatabaseSearch:
         for hit_id, near in found:
             out.setdefault(hit_id, []).append(loaded[near])
         return out
+
+    def judgment_texts(self, ids: Sequence[int]) -> list[str]:
+        """The whole text of each judgment these paragraphs come from, one string per
+        judgment (#79): its paragraphs in order."""
+        if not ids:
+            return []
+        owners = select(paragraphs.c.judgment_id).where(paragraphs.c.id.in_(ids))
+        query = (
+            select(
+                func.string_agg(
+                    paragraphs.c.text, aggregate_order_by(literal("\n"), paragraphs.c.ordinal)
+                )
+            )
+            .where(paragraphs.c.judgment_id.in_(owners))
+            .group_by(paragraphs.c.judgment_id)
+        )
+        with self.engine.connect() as conn:
+            return [t for (t,) in conn.execute(query)]

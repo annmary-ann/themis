@@ -224,9 +224,24 @@ Same 20 questions and seed as `recite-v2`, same model and settings, 0 errors:
 2. **Final citation quality went up** (precision 35% → 43%, key points 14% → 25%) with recall unchanged. With n = 20 and a sampling model, that's a direction, not a measured effect. The model writes the search queries, and they differed from `recite-v2` in 6 of 17 questions.
 3. **Real answers are unchanged at 13/17**, but they aren't the same 13. s01 and k24 are now answered (s01 is the question that motivated #77, though no neighbour was added there). c03, h03, t10 and t16 were declined. In c03 and t16 the draft saw exactly the same gold paragraphs as before, and in h03 one more, so these declines come from drafting and verification, not from this change.
 4. **No extra cost.** The extra grade call only runs when there's room, and this run happened to need fewer citation re-asks, so calls, tokens and latency all came out lower.
-5. **One not-in-corpus question got a non-answer (u08).** It asks about the Telecommunications Act, 2023. The kept sentence is about the jurisdiction of consumer forums. #74's topic-word check let it through because "interpretation" and "interpreted" share their first five letters. Follow-up: the check should ignore question words like "interpreted" and match on the subject (the Act).
+5. **One not-in-corpus question got a non-answer (u08).** It asks about the Telecommunications Act, 2023. The kept sentence is about the jurisdiction of consumer forums. #74's topic-word check didn't run: it only acts when the verifier removed at least 75% of the draft, and here it removed 2 of 4 sentences. (An earlier version of this note blamed "interpretation"/"interpreted" sharing a stem; the saved checks show the gate was never reached.) Fixed by #79, below.
 
 **Running note:** the three runs span 25 Nov to 2 Dec. `neighbours-v1` was resumed twice, and 8 questions that failed while Ollama was updating were removed and re-asked. Ollama went from the version used for `recite-v2` to 0.40.19 during `neighbours-v1`. The model weights (`qwen2.5:3b`) and all settings are the same.
+
+### Answers from judgments about another statute (#79)
+
+**Problem:** u08 asks how the Supreme Court interpreted the Telecommunications Act, 2023. No judgment in the corpus applies it. The draft cited two paragraphs about consumer forums, the verifier kept the 2 true sentences of 4, and the answer was shown. #74's topic check didn't run, because it only acts when most of the draft was removed.
+
+**Change:** when the question names a statute ("the NDPS Act", "the Bharatiya Nyaya Sanhita, 2023"), at least one judgment the kept answer cites must mention it somewhere. If none does, the agent declines and says which statute it couldn't find. It checks the whole judgment, not the cited paragraph: deep in a judgment the statute is "the Act" or "the 1985 Act". This runs on every answer, whatever share the verifier removed, but only does anything when the question names a statute (`agent/statutes.py`). It needs no model call, just one database query.
+
+Names are matched loosely so a correct answer isn't lost to wording. The name's words must appear in order with up to four words between them ("Domestic Violence Act" matches "Protection of Women from Domestic Violence Act"). An acronym matches its expansion ("NDPS Act" matches "Narcotic Drugs and Psychotropic Substances Act"), and a full name matches its acronym ("Bharatiya Nyaya Sanhita" matches "BNS"). Words are matched whole, so "telecom" in a list of services isn't the Telecommunications Act.
+
+**Measured** with the real code against the dev database, no model calls:
+
+1. **No correct answer is lost.** All 13 answerable questions in the answer set that name a statute pass the check on their own gold judgments (k14's "the 2013 Act" names none).
+2. **Replay over the saved runs.** In all 70 answered records across 12 runs, the check declines only u08's non-answers (`neighbours-v1`, `neighbours-v2`). Every answer to an answerable question is kept. u02's `recite-v2` non-answer is kept, rightly for this check: its source says the IPC "was repealed and replaced by the Bharatiya Nyaya Sanhita". #74 declines that one.
+
+**Limit:** it only knows names that end in Act, Code, Sanhita or Adhiniyam and start with a capital: "the Constitution", "the CrPC" or "Section 24(2) of the 2013 Act" name nothing, and the check stays out of the way. A judgment that only mentions the statute in passing still passes.
 
 ### Earlier partial runs (24 Nov 2026)
 
