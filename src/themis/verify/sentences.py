@@ -20,7 +20,10 @@ _ABBREVIATIONS = (
 _SPLIT = re.compile(
     r"(?<=[.!?])\s+(?=[\"'(\[\u201c\u2018]?[A-Z0-9])"
 )  # \u201c \u2018: curly quotes
-_LEADING_CITES = re.compile(r"^((?:\[S\d+\]\s*)+)(.*)$", re.DOTALL)
+# Citations that open a piece belong to the sentence before ("... warrant. [S1] Bail
+# ..."), but only when a space or the end follows them: in "[S1]'s conditions ..." the
+# label is part of the sentence, and moving it left the fragment "'s conditions" (#81).
+_LEADING_CITES = re.compile(r"^((?:\[S\d+\]\s*)*\[S\d+\][.,;:]?)(?:\s+(.*))?$", re.DOTALL)
 
 
 def split_sentences(text: str) -> list[str]:
@@ -35,7 +38,7 @@ def split_sentences(text: str) -> list[str]:
         leading = _LEADING_CITES.match(piece)
         if leading and merged:
             merged[-1] = f"{merged[-1]} {leading.group(1).strip()}"
-            piece = leading.group(2).strip()
+            piece = (leading.group(2) or "").strip()
         if piece:
             merged.append(piece)
     return merged

@@ -176,6 +176,13 @@ def test_thresholds_must_be_ordered() -> None:
             ["Under s. 41 and Art. 21 arrest is limited. [S1] [S2]", "Bail follows."],
         ),
         ("See para. 12 of Joginder Kumar v. State of U.P. [S3]", None),
+        # #81: a label with a possessive stays in its sentence, not on the one before
+        (
+            "Poppy straw is covered. [S1]'s conditions and exceptions are wide [S2].",
+            ["Poppy straw is covered.", "[S1]'s conditions and exceptions are wide [S2]."],
+        ),
+        ("Bail follows. [S1] [S2]", ["Bail follows. [S1] [S2]"]),
+        ("Arrest is limited. [S1]. Bail follows.", ["Arrest is limited. [S1].", "Bail follows."]),
     ],
 )  # fmt: skip
 def test_sentences_dont_break_at_legal_abbreviations(text: str, expected: list[str] | None) -> None:
