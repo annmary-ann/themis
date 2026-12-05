@@ -85,7 +85,9 @@ jobs:
     # The guarantee Themis makes: no unsupported citation reaches the reader (ADR-0004).
     # These tests run the verifier with its real NLI model on planted fake citations, the
     # quote/paraphrase probes (#59) and the frame probes (#68). Any false claim kept, or
-    # true claims kept falling below the floor, fails the build (#25).
+    # true claims kept falling below the floor, fails the build (#25). Then the quality
+    # gate replays real saved drafts and fails on a drop in precision, groundedness or
+    # answers kept (evals/gate, #25).
     env:
       THEMIS_RUN_MODEL: "1"
       THEMIS_DATA_DIR: ${{ github.workspace }}/.themis-data
@@ -101,6 +103,10 @@ jobs:
           key: nli-${{ hashFiles('src/themis/config.py') }}
       - run: uv sync --locked
       - run: uv run python -m pytest tests/integration/test_nli_model.py --no-cov -v
+      # Replays saved drafts (evals/gate) through the current verifier; the judge's replies
+      # come from the committed cache, so no model is called. Fails on a quality drop.
+      - name: Quality gate (saved drafts, real NLI model)
+        run: uv run python scripts/verifier_gate.py | tee -a "$GITHUB_STEP_SUMMARY"
 
   docker:
     name: Docker image builds
