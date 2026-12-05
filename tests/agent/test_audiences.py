@@ -25,7 +25,7 @@ from themis.llm.wrappers import MemoryRecorder, Recording
 from themis.verify.verifier import Verified, Verifier
 
 AUDIENCES: tuple[Audience, ...] = get_args(Audience)
-QUERY = "arrest without warrant section 41"
+QUERY = "arrest without warrant cognisable offence"
 
 # What a model might write for each audience from the same two sources.
 WRITTEN = {

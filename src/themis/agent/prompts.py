@@ -74,7 +74,7 @@ def rewrite(question: str, tried: Sequence[str], found: int) -> list[Message]:
         retry = (
             f" Earlier searches ({'; '.join(tried)}) found {found} useful paragraph(s): "
             "try different wording, the legal terms a judgment would use, or the statute "
-            "and section involved."
+            "involved."
         )
     return [
         Message(

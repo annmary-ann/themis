@@ -90,3 +90,34 @@ def missing_statute(question: str, judgments: Iterable[str]) -> str | None:
     if any(mentions(n, t) for n in names for t in texts):
         return None
     return names[0]
+
+
+# "Section 305", "Sections 12 and 25", "S. 41A", "section 2(xvii)(a)", "u/s 37(1)", with a
+# trailing "of" so "under Section 12 of the Act" reads "under the Act" once it's gone.
+_NUM = r"\d+[A-Z]?(?:\([\w.]+\))*"
+_SECTION = re.compile(
+    rf"\b(?:u/s\.?|sections?|secs?\.?|ss?\.)\s*({_NUM}(?:\s*(?:,|and|or|&)\s*{_NUM})*)"
+    r"(?:\s+of\b)?",
+    re.IGNORECASE,
+)
+
+
+def _numbers(text: str) -> set[str]:
+    return {m.lower() for m in re.findall(r"\d+[a-z]?", text, re.IGNORECASE)}
+
+
+def drop_invented_sections(query: str, question: str) -> str:
+    """The query without section numbers the question doesn't give (#83).
+
+    Asked for "the statute and section involved", qwen2.5:3b writes a number from memory,
+    and in every eval run it was wrong ("Section 305 IPC" for drunk driving, "Section
+    220(2)" for Permanent Lok Adalats). A wrong number pulls in paragraphs about another
+    offence, so it is removed and the statute's name is left to do the work.
+    """
+    given = _numbers(question)
+
+    def keep_or_drop(m: re.Match[str]) -> str:
+        cited = re.findall(r"\d+[A-Z]?", m.group(1), re.IGNORECASE)
+        return m.group(0) if all(n.lower() in given for n in cited) else " "
+
+    return " ".join(_SECTION.sub(keep_or_drop, query).split())
