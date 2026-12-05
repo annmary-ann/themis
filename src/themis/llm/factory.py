@@ -4,9 +4,10 @@ retries, the response cache and usage recording around it (ADR-0003)."""
 from __future__ import annotations
 
 from themis.config import Settings
-from themis.llm.base import LLMError, LLMProvider
+from themis.llm.base import LLMError, LLMProvider, Prices
 from themis.llm.fake import FakeProvider
 from themis.llm.ollama import OllamaProvider
+from themis.llm.openai_compat import OpenAICompatibleProvider
 from themis.llm.wrappers import Caching, Recorder, Recording, Retrying
 
 
@@ -21,11 +22,19 @@ def core_provider(settings: Settings) -> LLMProvider:
         case "fake":
             return FakeProvider()
         case "hosted":
-            # The hosted vendor hasn't been chosen yet (#17). Adding one means one
-            # class here with the same complete/stream methods, plus its prices.
-            raise ProviderNotConfiguredError(
-                "THEMIS_LLM_PROVIDER=hosted: no hosted vendor is implemented yet; "
-                "use local (Ollama) or fake"
+            if not settings.hosted_url:
+                raise ProviderNotConfiguredError(
+                    "THEMIS_LLM_PROVIDER=hosted needs THEMIS_HOSTED_URL: the base URL of "
+                    "an OpenAI-compatible API, e.g. https://<vendor>/v1"
+                )
+            prices = Prices({settings.llm_model: (settings.hosted_price_in,
+                                                  settings.hosted_price_out)})  # fmt: skip
+            return OpenAICompatibleProvider(
+                settings.llm_model,
+                settings.hosted_url,
+                settings.hosted_api_key.get_secret_value(),
+                prices,
+                settings.llm_timeout_s,
             )
     raise ProviderNotConfiguredError(f"unknown THEMIS_LLM_PROVIDER {settings.llm_provider!r}")
 

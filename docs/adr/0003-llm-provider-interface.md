@@ -49,4 +49,13 @@ The interface covers:
 - **No framework dependency for the providers.** The local provider is a thin `httpx` client for Ollama's `/api/chat`, with JSON-schema `format` for structured output. This proved simpler than wrapping a framework's model classes. LangGraph (#18) calls these providers directly.
 - **The cache key is the full request**: provider, model, the exact messages and the parameters. So any change to a rendered prompt is a new key; no separate template hash is needed.
 - **The hosted vendor isn't chosen yet.** `THEMIS_LLM_PROVIDER=hosted` raises a clear error until one is added: one class with the same two methods, plus its prices in `Prices`.
+
+## Update (#17, 2026-12-05): one OpenAI-compatible client instead of a vendor
+
+- **No vendor is chosen in the code.** `hosted` is `OpenAICompatibleProvider` (`themis.llm.openai_compat`), a thin `httpx` client for `POST {THEMIS_HOSTED_URL}/chat/completions`. Most hosted vendors serve that API, and so do local servers, so the user brings a URL, a key and the model's prices. Nothing costs anything unless they do.
+- **Cost** is computed from the server's `usage` token counts and `THEMIS_HOSTED_PRICE_IN`/`_OUT` (US dollars per million tokens). A server that returns no `usage` records 0 tokens rather than failing.
+- **Structured output** asks for `response_format: json_schema`. A server that ignores it still works, because `structured()` validates every reply and asks once more on a bad one.
+- **Streaming** reads server-sent events and asks for usage in the last chunk (`stream_options.include_usage`).
+- **Checked end to end** by pointing it at Ollama's own OpenAI-compatible endpoint (`http://host.docker.internal:11434/v1`): the agent answered the NDPS question (h07) with 3 verified citations in 4 calls, and each call was logged with provider `openai-compatible`, its tokens and its cost (at test prices of $0.10/$0.40 per million). The only setting changed from the local run was the provider and its URL.
+- **Not done:** a comparison with a strong hosted model (#32) needs a real vendor key and is left to whoever has one.
 - **Default local model:** `qwen2.5:3b`. It is small enough to run next to the Docker stack on a 15 GB laptop, and it is the weak end of the #32 comparison. `fake` is a third provider setting that scripts replies, for tests and for running the agent with no model.

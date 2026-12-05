@@ -75,7 +75,7 @@ Every stage is idempotent: a re-run writes only what changed (text extraction sk
 Answers (M3) go through one interface, chosen with `THEMIS_LLM_PROVIDER` (ADR-0003):
 
 - **`local`** (default): [Ollama](https://ollama.com) on this machine, e.g. `ollama pull qwen2.5:3b`. Nothing leaves the machine and calls cost nothing.
-- **`hosted`**: a paid API. The vendor isn't chosen yet.
+- **`hosted`**: any OpenAI-compatible chat API, with your own URL, key and prices (`THEMIS_HOSTED_URL`, `THEMIS_HOSTED_API_KEY`, `THEMIS_HOSTED_PRICE_IN`/`_OUT`). Most hosted vendors offer one, and so do vLLM, llama.cpp's server, LM Studio and Ollama (at `/v1`). Your questions and the retrieved paragraphs go to whoever runs that URL.
 - **`fake`**: scripted replies, for tests and for running without a model.
 
 Ask a question (the agent, #18): it classifies the question, writes search queries, retrieves and grades paragraphs (retrying once with new queries if too little is relevant), then drafts an answer that cites them. The citation verifier (#19, [ADR-0004](docs/adr/0004-citation-verification-gate.md)) then checks every sentence. A citation to a source the draft wasn't given is removed. A local NLI model scores whether each cited paragraph supports its sentence, and the LLM judges only the uncertain middle. Unsupported sentences are removed whole, and if none is left, Themis declines:
