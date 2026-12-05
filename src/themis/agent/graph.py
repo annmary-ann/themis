@@ -112,7 +112,7 @@ class Agent:
         queries = list(dict.fromkeys(drop_invented_sections(q, question) for q in reply.queries))
         queries = [q for q in queries if q and q not in tried]
         if not queries and not tried:
-            queries = [state["question"]]
+            queries = [question]
         return {"queries": queries, "attempt": state.get("attempt", 0) + 1}
 
     def retrieve(self, state: AgentState) -> AgentState:
