@@ -1,0 +1,1 @@
+{"text": "{\n  \"supported\": true,\n  \"reason\": \"The sentence directly states the information provided in the paragraph without adding any unsupported facts, conditions, or conclusions.\"\n}", "provider": "ollama", "model": "qwen2.5:3b", "input_tokens": 305, "output_tokens": 35, "cost_usd": 0.0, "latency_ms": 8220.949706999818, "cached": false}
