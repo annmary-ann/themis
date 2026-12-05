@@ -171,13 +171,27 @@ class Settings(BaseSettings):
     # ---------- language model (ADR-0003, #17) ----------
     llm_provider: Literal["local", "hosted", "fake"] = Field(
         default="local",
-        description="local = Ollama on this machine; hosted = a paid API (vendor not "
-        "chosen yet); fake = scripted replies, no model.",
+        description="local = Ollama on this machine; hosted = any OpenAI-compatible "
+        "chat API (THEMIS_HOSTED_URL); fake = scripted replies, no model.",
     )
     llm_model: str = Field(default="qwen2.5:3b", description="Model name as the provider knows it.")
     ollama_url: str = Field(
         default="http://localhost:11434",
         description="Ollama's API. From a container: http://host.docker.internal:11434.",
+    )
+    hosted_url: str = Field(
+        default="",
+        description="Base URL of an OpenAI-compatible API, up to and including /v1 "
+        "(it must serve /chat/completions). Used when llm_provider is hosted.",
+    )
+    hosted_api_key: SecretStr = Field(
+        default=SecretStr(""), description="Bearer token for hosted_url, if it needs one."
+    )
+    hosted_price_in: float = Field(
+        default=0.0, ge=0, description="US dollars per million input tokens (hosted)."
+    )
+    hosted_price_out: float = Field(
+        default=0.0, ge=0, description="US dollars per million output tokens (hosted)."
     )
     llm_timeout_s: float = Field(default=120.0, gt=0, description="Per-call timeout.")
     llm_max_attempts: int = Field(

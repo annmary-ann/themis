@@ -4,7 +4,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from themis.config import Settings
 from themis.llm.base import (
@@ -17,9 +17,10 @@ from themis.llm.base import (
     TransientLLMError,
     structured,
 )
-from themis.llm.factory import ProviderNotConfiguredError, build_llm
+from themis.llm.factory import ProviderNotConfiguredError, build_llm, core_provider
 from themis.llm.fake import FakeProvider
 from themis.llm.ollama import OllamaProvider
+from themis.llm.openai_compat import OpenAICompatibleProvider
 from themis.llm.wrappers import CacheMissError, Caching, MemoryRecorder, Recording, Retrying
 
 ASK = [Message("system", "You answer briefly."), Message("user", "What is bail?")]
@@ -276,6 +277,110 @@ def test_factory_builds_the_wrapped_provider(tmp_path: Path) -> None:
     assert any(tmp_path.rglob("*.json"))
 
 
-def test_hosted_provider_is_not_available_yet() -> None:
-    with pytest.raises(ProviderNotConfiguredError, match="hosted"):
+def test_hosted_provider_needs_a_url() -> None:
+    with pytest.raises(ProviderNotConfiguredError, match="THEMIS_HOSTED_URL"):
         build_llm(Settings(llm_provider="hosted"), MemoryRecorder())
+
+
+def test_one_setting_switches_to_the_hosted_provider() -> None:
+    settings = Settings(
+        llm_provider="hosted",
+        hosted_url="https://models.example/v1",
+        hosted_api_key=SecretStr("k"),
+        llm_model="m",
+        hosted_price_in=2.0,
+    )
+
+    core = core_provider(settings)
+
+    assert isinstance(core, OpenAICompatibleProvider)
+    assert core.prices.cost("m", 1_000_000, 0) == 2.0
+
+
+# ---------- OpenAI-compatible (hosted) ----------
+
+JSON_OBJECT = Params(max_tokens=50, schema={"type": "object"})
+
+
+def hosted(handler, prices: Prices | None = None, api_key: str = "") -> OpenAICompatibleProvider:  # type: ignore[no-untyped-def]
+    transport = httpx.MockTransport(handler)
+    return OpenAICompatibleProvider("m", "https://models.example/v1/", api_key, prices,
+                                    transport=transport)  # fmt: skip
+
+
+def test_hosted_request_tokens_and_cost() -> None:
+    seen: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["path"] = request.url.path
+        seen.update(json.loads(request.content))
+        return httpx.Response(200, json={
+            "choices": [{"message": {"role": "assistant", "content": '{"kind": "legal"}'}}],
+            "usage": {"prompt_tokens": 1000, "completion_tokens": 500},
+        })  # fmt: skip
+
+    completion = hosted(handler, Prices({"m": (3.0, 15.0)})).complete(ASK, JSON_OBJECT)
+
+    assert seen["path"] == "/v1/chat/completions"
+    assert seen["model"] == "m"
+    assert (seen["max_tokens"], seen["temperature"], seen["stream"]) == (50, 0.0, False)
+    schema = {"name": "reply", "schema": {"type": "object"}}
+    assert seen["response_format"] == {"type": "json_schema", "json_schema": schema}
+    assert completion.text == '{"kind": "legal"}'
+    assert (completion.input_tokens, completion.output_tokens) == (1000, 500)
+    assert completion.cost_usd == pytest.approx(0.0105)  # 1000 * 3 + 500 * 15, per million
+
+
+def test_hosted_sends_the_api_key_and_survives_missing_usage() -> None:
+    seen: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["auth"] = request.headers.get("authorization", "")
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    completion = hosted(handler, api_key="secret-key").complete(ASK)
+
+    assert seen["auth"] == "Bearer secret-key"
+    assert (completion.input_tokens, completion.cost_usd) == (0, 0.0)
+
+
+def test_hosted_streams_server_sent_events() -> None:
+    events = [{"choices": [{"delta": {"role": "assistant"}}]},
+              {"choices": [{"delta": {"content": "Bail "}}]},
+              {"choices": [{"delta": {"content": "is release."}}]},
+              {"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 3}}]  # fmt: skip
+    body = "".join(f"data: {json.dumps(e)}\n\n" for e in events) + "data: [DONE]\n\n"
+    seen: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(request.content))
+        return httpx.Response(200, text=body)
+
+    stream = hosted(handler).stream(ASK)
+
+    assert list(stream) == ["Bail ", "is release."]
+    assert stream.read().output_tokens == 3
+    assert seen["stream_options"] == {"include_usage": True}
+
+
+@pytest.mark.parametrize(
+    ("response", "error"),
+    [
+        (httpx.Response(503, text="overloaded"), TransientLLMError),
+        (httpx.Response(429, text="rate limited"), TransientLLMError),
+        (httpx.Response(401, text="bad key"), LLMError),
+        (httpx.Response(400, text="bad request"), LLMError),
+    ],
+)
+def test_hosted_http_errors_are_classified(response: httpx.Response, error: type) -> None:
+    with pytest.raises(error) as raised:
+        hosted(lambda _r: response).complete(ASK)
+    assert type(raised.value) is error
+
+
+def test_hosted_unreachable_is_transient() -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    with pytest.raises(TransientLLMError, match="unreachable"):
+        hosted(refuse).complete(ASK)
