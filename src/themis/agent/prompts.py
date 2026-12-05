@@ -81,8 +81,7 @@ def rewrite(question: str, tried: Sequence[str], found: int) -> list[Message]:
             "system",
             "Write 1 to 3 search queries that would find paragraphs of Indian Supreme "
             "Court judgments answering the question. Use the words a judge would write "
-            "(legal terms and statute names), not the user's phrasing. Don't write a "
-            "section number the question doesn't give."
+            "(legal terms, statute names and sections), not the user's phrasing."
             f"{retry} Reply in JSON.",
         ),
         Message("user", question),

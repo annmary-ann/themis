@@ -264,6 +264,34 @@ The general answer opens with "No, the prosecution does not need to prove the pl
 
 **Status of the done-when:** the first run shows the same question getting three differently written answers that all pass the same verification, and `tests/agent/test_audiences.py` proves the evidence rules are identical. Whether a given question is answered for every audience on a given run depends on the small model.
 
+### Section numbers the model makes up (#83): `sections-v1`, `sections-v2`
+
+**Problem:** on the demo page, "Can a drunk and drive case get a bail" found nothing on the first search. The retry prompt asked for "the statute and section involved", and qwen2.5:3b searched for "Section 305 IPC" (abetment of a child's suicide). That pulled in general bail paragraphs, the draft cited them 24 times, and only one citation held up. Across every saved run, 7 questions had a search with a section number the question didn't give, and none of those numbers was right ("Section 220(2)" for Permanent Lok Adalats, "Section 12" for electricity tariffs, "Section 1234" for the Telecommunications Act).
+
+**Change:** `drop_invented_sections` (`agent/statutes.py`) removes from every search any section number the question doesn't contain, and leaves the statute's name: "Section 305 IPC" becomes "IPC", "under Section 12 of the Electricity Act" becomes "under the Electricity Act". The retry prompt no longer asks for a section.
+
+**First version, `sections-v1`: worse.** It also told the first-round prompt not to write section numbers. On the same 20 questions as `neighbours-v2`, no search had an invented section (4 before) and the draft saw 25/60 gold paragraphs (24 before), but only 9 of 17 answerable questions were answered (13 before). Re-running the 6 questions that flipped on unchanged `main` code answered 5 of them, so this wasn't run-to-run noise. The cause: at temperature 0 the first-round queries are nearly fixed for a given prompt (`main`'s matched `neighbours-v2` word for word in 4 of the 6), and the extra sentence changed *every* question's queries, not only those with a section. In t24 it produced "刑法第49条" (Chinese for "Criminal Law Article 49").
+
+**Fix, `sections-v2`:** the first-round prompt is unchanged. The code removes invented numbers after the model writes them, so a question whose queries carry none searches exactly as before. Rerun on the 10 questions that `sections-v1` changed or that had invented sections:
+
+| Same 10 questions | neighbours-v2 | sections-v1 | sections-v2 |
+|---|---|---|---|
+| Answerable questions answered | 7/9 | 2/9 | **8/9** |
+| … with at least one key point | 3 | 1 | **5** |
+| Key points covered, final (mean) | 15% | 4% | **22%** |
+| Gold paragraphs among the sources the draft saw | 13/45 | 15/45 | 13/45 |
+| Searches with a section number the question didn't give | 4 | 0 | **0** |
+| Model calls | 57 | 56 | 62 |
+| Latency median | 256 s | 323 s | 201 s |
+
+The demo question, asked again with `sections-v2`: the retry still wrote "Section 305 IPC", and the search ran as "Can a person accused of IPC obtain bail in India?". It was still declined after 8 model calls (400 s), because the grader still kept general bail paragraphs and the draft cited them. So this change keeps wrong sections out of search; it doesn't make an out-of-corpus question decline sooner.
+
+u02 (snatching under the BNS, not in the corpus) was declined in all three. Section numbers the question does give are kept (t16's "Section 34", k24's "Section 4").
+
+**What it says:** removing invented sections costs nothing in retrieval, and the narrower change keeps the answers `sections-v1` lost. The gains in key points (h03, s01) come from different drafts, not from search: gold paragraphs seen are the same 13/45. With 9 answerable questions and a model that doesn't repeat itself exactly, treat them as "no harm", not as an improvement.
+
+**Running note:** 5 Dec 2026. Ollama updated itself to 0.40.21 during the first attempt at `sections-v1`. Those 10 error records were deleted and the run restarted from the beginning. `main-recheck` ran in a separate worktree of `main` at 7ccbac0.
+
 ### Earlier partial runs (24 Nov 2026)
 
 A 3-question smoke run and a first 20-question run (stopped after 7 when the laptop ran out of memory) found the problems #65 fixed. The model cited one paragraph per group of sentences, so correct drafts were declined (s04) or lost key points (k13), and the 3B scope check sometimes wrongly called answerable questions out of scope. They aren't comparable to the baseline: older code, and too few questions.
