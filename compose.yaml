@@ -89,6 +89,7 @@ services:
       THEMIS_OLLAMA_URL: http://host.docker.internal:11434 # Ollama on the host, if installed
       THEMIS_LLM_MODEL: ${THEMIS_LLM_MODEL:-qwen2.5:3b} # any model you've pulled into Ollama
       THEMIS_LLM_TIMEOUT_S: ${THEMIS_LLM_TIMEOUT_S:-300} # small models on a laptop CPU are slow
+      THEMIS_API_ASK_TIMEOUT_S: ${THEMIS_API_ASK_TIMEOUT_S:-900} # a whole answer: several model calls
     ports:
       - "8000:8000" # the API (#20): `poe api`, then http://localhost:8000/docs
     extra_hosts:
