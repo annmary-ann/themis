@@ -34,8 +34,12 @@ class OllamaProvider:
         base_url: str = "http://localhost:11434",
         timeout_s: float = 120.0,
         client: httpx.Client | None = None,
+        think: bool = False,
     ) -> None:
         self.model = model
+        # Reasoning models (qwen3, deepseek-r1, ...) think before answering unless told not
+        # to: minutes more per call on a CPU. Models without the mode ignore "think": false.
+        self.think = think
         self._client = client or httpx.Client(base_url=base_url, timeout=timeout_s)
 
     def _body(self, messages: Sequence[Message], params: Params, stream: bool) -> dict[str, Any]:
@@ -43,6 +47,7 @@ class OllamaProvider:
             "model": self.model,
             "messages": [asdict(m) for m in messages],
             "stream": stream,
+            "think": self.think,
             "options": {"temperature": params.temperature, "num_predict": params.max_tokens},
         }
         if params.schema is not None:

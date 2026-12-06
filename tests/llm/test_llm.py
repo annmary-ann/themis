@@ -224,6 +224,7 @@ def test_ollama_request_and_token_counts() -> None:
 
     assert seen["model"] == "qwen2.5:3b"
     assert seen["stream"] is False
+    assert seen["think"] is False  # reasoning models answer directly (#32)
     assert seen["format"] == {"type": "object"}
     assert seen["options"] == {"temperature": 0.0, "num_predict": 50}
     assert (completion.input_tokens, completion.output_tokens, completion.cost_usd) == (31, 7, 0.0)
