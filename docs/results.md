@@ -57,8 +57,19 @@ By audience (nDCG@10): hybrid-rerank 0.718 general / 0.803 student / 0.683 pract
 - **Best numbers:** it has the best point estimates on the fully graded measures and meets the Recall@20 ≥ 0.80 target in [architecture.md](architecture.md).
 - **Works for every year:** it covers years that have no embeddings yet (only 2022 has them; vector search finds nothing elsewhere).
 - **Fits the answer path:** the answer pipeline (M3) spends seconds on the LLM anyway, so 1.4 s of retrieval fits.
-- **`vector` is the fast alternative.** It is statistically tied at 1/30 of the latency, for search-as-you-type or once the whole decade is embedded.
+- **`vector` is the fast alternative**, at 1/50 of the latency (tied with hybrid-rerank in the first run, slightly behind it after #51), for search-as-you-type or once the whole decade is embedded.
 - **The reranker has headroom:** a GPU, a faster CPU or a hosted reranker behind the same interface (ADR-0012) would deliver the unbudgeted quality.
+
+### After splitter v3 (#51, 6 December 2026)
+
+Re-splitting removed every paragraph over 10,000 words (25 judgments in 2022 changed) and the stale labels were fixed ([data.md](data.md#measured-no-more-giant-paragraphs-51-splitter-v3)): 1,115 graded paragraphs, 633 relevant. Same 50 questions, same settings:
+
+| Strategy | Recall@5 | Recall@10 | Recall@20 | MRR | nDCG@10 | Judged@20 | p50 | p95 |
+|---|---|---|---|---|---|---|---|---|
+| vector | 0.342 | 0.586 | 0.765 | 0.953 | 0.710 | 0.69 | 27 ms | 64 ms |
+| **hybrid-rerank** (default) | **0.375** | **0.607** | **0.809** | **0.970** | **0.761** | 0.79 | 1.36 s | 1.53 s |
+
+Hybrid-rerank's nDCG@10 rose from 0.729 to 0.761, and its lead over vector (-0.051 [-0.089, -0.013]) is now a reliable difference rather than a tie. Giant paragraphs had been crowding the fused list and were cut to 256 tokens before the reranker read them; vector search was barely affected. The unbudgeted reranker and the other strategies weren't re-run.
 
 ### Limits
 
