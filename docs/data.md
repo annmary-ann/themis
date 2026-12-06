@@ -130,6 +130,26 @@ Re-splitting 2015-2024 with splitter v2 took 4 min 30 s. Paragraphs are rewritte
 
 How opinions are found, and what's left, is in [ADR-0013](adr/0013-separate-opinions.md). Re-extracting references redid exactly the 2,854 changed judgments (2.8 min).
 
+### Measured: no more giant paragraphs (#51, splitter v3)
+
+The 55 judgments that still had a paragraph over 10,000 words after v2 had four kinds of cause (listed in #51). Two rules cover them:
+
+- **A list that carries on the numbering.** In 2022 INSC 1075, para 14 lists exhibits numbered "15." to "44.", so the real paras 15 to 44 that follow looked like a quote, and the judgment's numbering never resumed: para 44 ran to 20,475 words. When a quote opens with the number right after one already accepted, the splitter now also tries the other reading (the list was the quote; this is the judgment resuming) and keeps it if it explains more paragraphs and reaches further into the text. 2022 INSC 1075 now splits into 145 parts, the longest (para 80) 1,010 words.
+- **A safety net for the rest.** Tables of contents, appendices without an ANNEXURE heading, later opinions with numbering of their own, statute text in `(n)` numbering: no real paragraph runs past 10,000 words, so one that does keeps its text up to the next line that looks like any paragraph start (or its first part, if none comes soon), and the rest becomes unnumbered parts. Nothing is cited under a number it doesn't have; the warning `paragraph N ran to … words` records each cut. Size-based parts also break after 9,600 characters even without a sentence end, for tables that never have one.
+
+Re-splitting 2015-2024 took 2 min 56 s and rewrote 148 judgments (25 in 2022); references for them were re-extracted and the changed 2022 texts re-embedded (5.4 min together).
+
+| | v2 | v3 |
+|---|---|---|
+| Court paragraphs (2015-2024) | 258,334 | 263,910 |
+| Paragraphs over 2,000 words | 1,024 | 917 |
+| Paragraphs over 10,000 words | 66 (55 judgments) | **0** |
+| Largest paragraph | 86,884 words | 9,942 words |
+
+What's left: 917 paragraphs over 2,000 words, most of them genuinely long (quoted statutes and earlier judgments). Later opinions with numbering of their own that doesn't restart at 1 (e.g. the partial concurrences in 2024 INSC 812 and 835) are now unnumbered parts rather than one giant paragraph, but are still not named as separate opinions.
+
+**Eval labels.** Labels are keyed by judgment, paragraph position and text hash, so re-splitting made 15 of them stale. 13 were grade 0 (not relevant) on old giant paragraphs and were dropped (an unjudged paragraph also counts as 0). The other 2 were t20's grade-2 labels on 2022 INSC 1212 "paras 17 and 18", which were really K.K. Ahuja's paragraphs quoted inside the judgment's para 16. They now point at para 16, in both the retrieval labels and the answer set.
+
 ### Measured: reference extraction (#10)
 
 2022, extractor v1: 1,017 judgments in 49 s; a re-run skips all of them (2.4 s).

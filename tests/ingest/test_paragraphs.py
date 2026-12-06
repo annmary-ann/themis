@@ -214,6 +214,18 @@ def test_small_gaps_are_bridged_and_recorded() -> None:
     assert chosen.gaps == [3]
 
 
+def test_a_list_that_carries_on_the_numbering_is_read_as_a_quote() -> None:
+    # 2022 INSC 1075: para 14 lists exhibits "15." to "44.", then the real 15 ... 44 follow,
+    # and short quoted lists (1, 2) keep the usual three-in-a-row resumption from firing.
+    #          real 1-14          exhibit list 15-44   real 15-44
+    numbers = [*range(1, 15), *range(15, 45), *range(15, 45), 45, 1, 2, 46, 1, 2, 47, 1, 2, 48]
+
+    chosen = choose_sequence(list(enumerate(numbers)))
+
+    assert [n for _, n in chosen.starts] == list(range(1, 49))
+    assert chosen.starts[14] == (44, 15)  # the real 15, after the 30-item list
+
+
 def test_longest_sequence_wins_over_a_short_headnote_run() -> None:
     # Headnote 1-3, then the judgment's own 1-6.
     assert seq([1, 2, 3, 1, 2, 3, 4, 5, 6]) == [1, 2, 3, 4, 5, 6]
@@ -382,6 +394,31 @@ def test_a_paragraph_over_ten_thousand_words_is_reported() -> None:
     raw = page("1. One.", "2. " + "word " * 10_001, "3. Three.")
 
     assert any("10,000" in w or "10000" in w for w in split_judgment(raw).warnings)
+
+
+def test_an_overlong_paragraph_ends_at_the_next_line_that_looks_like_a_paragraph() -> None:
+    # Numbering lost after 2: the appendix's own "(1)" is where para 2 really ends.
+    appendix = ["(1) The first clause of the appendix."] + ["text " * 20] * 600
+    raw = page("1. One.", "2. Two.", *appendix)
+
+    result = split_judgment(raw)
+    two = next(p for p in result.paragraphs if p.label == "2")
+
+    assert two.text == "2. Two."
+    assert all(len(p.text.split()) < 10_000 for p in result.paragraphs)
+    assert result.paragraphs[-1].kind == "unnumbered"
+    assert any("paragraph 2 ran to" in w for w in result.warnings)
+
+
+def test_an_overlong_paragraph_with_no_line_to_end_at_keeps_only_its_first_part() -> None:
+    raw = page("1. One.", "2. Two begins.", *(["text " * 20] * 600))
+
+    result = split_judgment(raw)
+    two = next(p for p in result.paragraphs if p.label == "2")
+
+    assert two.text.startswith("2. Two begins.")
+    assert len(two.text) < 10_000  # one chunk at most (8 x 1,200 characters with no sentence end)
+    assert [p.kind for p in result.paragraphs].count("unnumbered") > 5
 
 
 def test_offsets_index_into_the_cleaned_text() -> None:

@@ -27,7 +27,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Literal
 
-SPLITTER_VERSION = "2"
+SPLITTER_VERSION = "3"
 
 Kind = Literal["preamble", "numbered", "unnumbered"]
 
@@ -126,6 +126,8 @@ OPINION_WINDOW = 80
 OPINION_MIN_PARAGRAPHS = 5
 # Paragraphs longer than this are reported: almost always a split that went wrong.
 LONG_PARAGRAPH_WORDS = 10_000
+# How many times a sequence may be re-read from a restart (see _resumed).
+MAX_RESTARTS = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,6 +177,10 @@ class Sequence:
 
     starts: list[tuple[int, int]]  # (line index, paragraph number)
     gaps: list[int]  # numbers that never appeared as a paragraph start
+    # Candidate positions where a quoted block opened with the number right after one
+    # already accepted (real 14, list 15..44, then 15 again): the place to try the
+    # other reading, that the list was the quote and this is the judgment resuming.
+    restarts: list[int] = field(default_factory=list)
 
     @property
     def score(self) -> tuple[int, int]:
@@ -280,7 +286,9 @@ def _expected_soon(candidates: list[tuple[int, int]], position: int, expected: i
     return any(number == expected for _, number in ahead)
 
 
-def _follow(candidates: list[tuple[int, int]], first: int) -> Sequence:
+def _follow(
+    candidates: list[tuple[int, int]], first: int, prefix: Sequence | None = None
+) -> Sequence:
     """Follow the numbering from ``candidates[first]`` to the end.
 
     Judgments quote numbered paragraphs from other documents, and those numbers run on
@@ -295,13 +303,21 @@ def _follow(candidates: list[tuple[int, int]], first: int) -> Sequence:
 
     Numbering may skip up to ``MAX_GAP`` numbers whose starts were lost in extraction;
     those are recorded as gaps.
+
+    With ``prefix``, the numbering continues from that sequence's last paragraph instead
+    of starting over, ``candidates[first]`` being the next one (see ``choose_sequence``).
     """
-    starts = [candidates[first]]
-    gaps: list[int] = list(range(1, candidates[first][1]))  # e.g. a lost "1."
+    if prefix is None:
+        starts = [candidates[first]]
+        gaps: list[int] = list(range(1, candidates[first][1]))  # e.g. a lost "1."
+    else:
+        starts = [*prefix.starts, candidates[first]]
+        gaps = list(prefix.gaps)
     expected = candidates[first][1] + 1
     in_quote = False
     previous = candidates[first][1]
     pending: list[tuple[int, int]] = []  # a possible resumption inside a quote
+    restarts: list[int] = []
 
     def accept(run: list[tuple[int, int]]) -> None:
         nonlocal expected
@@ -319,6 +335,8 @@ def _follow(candidates: list[tuple[int, int]], first: int) -> Sequence:
                 accept([(index, number)])
             elif number < expected - 1:
                 in_quote = True
+                if any(n == number - 1 for _, n in starts):
+                    restarts.append(position)
         elif pending and number == pending[-1][1] + 1:
             pending.append((index, number))
             if len(pending) >= RESUME_RUN:
@@ -332,7 +350,36 @@ def _follow(candidates: list[tuple[int, int]], first: int) -> Sequence:
         else:
             pending = []
         previous = number
-    return Sequence(starts, gaps)
+    return Sequence(starts, gaps, restarts)
+
+
+def _resumed(candidates: list[tuple[int, int]], sequence: Sequence) -> Sequence:
+    """Try reading each restart as the judgment resuming after a numbered list.
+
+    A list inside a paragraph can carry on its numbering by coincidence (para 14 lists
+    exhibits "15. Inquest report ... 44. Medical report", then the real para 15 follows),
+    and ``_follow`` then takes the real 15, 16, ... for a quote and never gets out. The
+    other reading keeps the paragraphs before the restart and follows on from there. It
+    replaces the first one only if it explains more numbers AND reaches further into the
+    text: a short judgment quoting a long document would otherwise lose to the quote.
+    """
+    best = sequence
+    for _ in range(MAX_RESTARTS):
+        improved = None
+        for position in best.restarts:
+            number = candidates[position][1]
+            kept = [s for s in best.starts if s[1] < number and s[0] < candidates[position][0]]
+            if not kept or kept[-1][1] != number - 1:
+                continue
+            prefix = Sequence(kept, [g for g in best.gaps if g < number])
+            other = _follow(candidates, position, prefix)
+            better = other.score > best.score and other.starts[-1][0] > best.starts[-1][0]
+            if better and (improved is None or other.score > improved.score):
+                improved = other
+        if improved is None:
+            break
+        best = improved
+    return best
 
 
 def choose_sequence(candidates: list[tuple[int, int]]) -> Sequence:
@@ -348,7 +395,7 @@ def choose_sequence(candidates: list[tuple[int, int]]) -> Sequence:
             found = _follow(candidates, first)
             if found.score > best.score:
                 best = found
-    return best
+    return _resumed(candidates, best) if best.restarts else best
 
 
 def best_sequence(
@@ -518,14 +565,16 @@ def _reflow(lines: list[Line]) -> str:
 
 
 def _chunk(lines: list[Line], limit: int = CHUNK_CHARS) -> list[list[Line]]:
-    """Group lines into blocks of roughly ``limit`` characters, breaking after a sentence."""
+    """Group lines into blocks of roughly ``limit`` characters, breaking after a sentence
+    (or anywhere, past eight times the limit: tables and lists may never end one)."""
     blocks: list[list[Line]] = []
     current: list[Line] = []
     size = 0
     for line in lines:
         current.append(line)
         size += len(line.text) + 1
-        if size >= limit and line.text.rstrip().endswith((".", ":", ";", "?", "”", '"')):
+        sentence_end = line.text.rstrip().endswith((".", ":", ";", "?", "”", '"'))
+        if size >= limit * 8 or (size >= limit and sentence_end):
             blocks.append(current)
             current, size = [], 0
     if current:
@@ -611,7 +660,7 @@ def split_judgment(text: str) -> SplitResult:
             if index:
                 sequence, candidates = best_sequence(lines, opinion.start, opinion.end)
             begin = preamble_end if index == 0 else opinion.start
-            groups += _assemble(lines, begin, opinion.end, sequence, index)
+            groups += _assemble(lines, begin, opinion.end, sequence, index, warnings)
             where = f" ({opinion.author or f'opinion {index + 1}'})" if len(opinions) > 1 else ""
             found = _sequence_warnings(begin, sequence, candidates)
             warnings += [w + where for w in found]
@@ -662,7 +711,12 @@ def split_judgment(text: str) -> SplitResult:
 
 
 def _assemble(
-    lines: list[Line], begin: int, end: int, sequence: Sequence, opinion: int
+    lines: list[Line],
+    begin: int,
+    end: int,
+    sequence: Sequence,
+    opinion: int,
+    warnings: list[str],
 ) -> list[tuple[Kind, int | None, str | None, int, list[Line]]]:
     """One opinion's paragraphs: its unnumbered opening, then each numbered paragraph.
 
@@ -677,11 +731,38 @@ def _assemble(
     for (start, number), stop in zip(sequence.starts, ends, strict=True):
         block = lines[start:stop]
         cut = next((k for k in range(1, len(block)) if _ANNEXURE.match(block[k].text)), None)
+        if _words(block[:cut]) > LONG_PARAGRAPH_WORDS:
+            cut = _overflow_cut(block[:cut])
+            warnings.append(
+                f"paragraph {number} ran to {_words(block):,} words; kept {_words(block[:cut]):,}, "
+                "the rest is unnumbered"
+            )
         for label, part in _sub_paragraphs(number, block[:cut]):
             out.append(("numbered", number, label, opinion, part))
         if cut is not None:
             out += [("unnumbered", None, None, opinion, b) for b in _chunk(block[cut:])]
     return out
+
+
+def _words(block: list[Line]) -> int:
+    return sum(len(line.text.split()) for line in block)
+
+
+def _overflow_cut(block: list[Line]) -> int:
+    """Where a numbered paragraph that ran past ``LONG_PARAGRAPH_WORDS`` really ends.
+
+    No real paragraph is that long: the numbering was lost (a table of contents, a long
+    appendix, a later opinion with numbering of its own, a quote it never left). The
+    paragraph keeps its text up to the next line that looks like any paragraph start,
+    or just its first chunk if there is none within the limit; the rest becomes unnumbered
+    parts, so nothing is cited under a number it doesn't have.
+    """
+    first_chunk = len(_chunk(block)[0])
+    for k in range(1, len(block)):
+        text = block[k].text
+        if _DOT_START.match(text) or _PAREN_START.match(text):
+            return k if _words(block[:k]) <= LONG_PARAGRAPH_WORDS else first_chunk
+    return first_chunk
 
 
 def _sequence_warnings(
