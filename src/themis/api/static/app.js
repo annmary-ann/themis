@@ -150,7 +150,7 @@ async function* serverEvents(response) {
         if (line.startsWith("event: ")) event = line.slice(7);
         else if (line.startsWith("data: ")) data += line.slice(6);
       }
-      yield { event, data: JSON.parse(data) };
+      if (data) yield { event, data: JSON.parse(data) }; // ": keep-alive" comments carry none
     }
   }
 }

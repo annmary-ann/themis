@@ -19,12 +19,14 @@ Everything the app needs comes in through ``Services``, so tests swap in fakes.
 
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import math
+import queue
 import threading
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path as FilePath
 from typing import Annotated, Any
@@ -186,6 +188,7 @@ def create_app(services: Services) -> FastAPI:
                 services.paragraph_refs,
                 request_id=errors.request_id(request),
                 timeout_s=policy.ask_timeout_s,
+                heartbeat_s=policy.heartbeat_s or None,
             ),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
@@ -335,6 +338,49 @@ class AskTimeoutError(Exception):
     pass
 
 
+_DONE = object()
+
+
+def _on_own_thread[T](items: Iterator[T], heartbeat_s: float) -> Generator[T | None]:
+    """Iterate ``items`` on a thread of its own, yielding None every ``heartbeat_s`` while
+    the next item is still coming. Closing this generator (the client went away, or the
+    deadline passed) stops the work at the next item instead of leaving it running."""
+    channel: queue.Queue[tuple[str, Any]] = queue.Queue()
+    stop = threading.Event()
+
+    def pump() -> None:
+        try:
+            for item in items:
+                if stop.is_set():
+                    break
+                channel.put(("item", item))
+            channel.put(("done", _DONE))
+        except BaseException as exc:  # handed to the consumer, which re-raises it
+            channel.put(("error", exc))
+        finally:
+            close = getattr(items, "close", None)
+            if close is not None:
+                close()
+
+    context = contextvars.copy_context()  # keeps the request's trace and log context
+    threading.Thread(target=context.run, args=(pump,), name="ask", daemon=True).start()
+    try:
+        while True:
+            try:
+                kind, value = channel.get(timeout=heartbeat_s)
+            except queue.Empty:
+                yield None
+                continue
+            if kind == "item":
+                yield value
+            elif kind == "done":
+                return
+            else:
+                raise value
+    finally:
+        stop.set()
+
+
 def _ask_events(
     agent: Agent,
     body: schemas.AskRequest,
@@ -342,13 +388,23 @@ def _ask_events(
     paragraph_refs: Callable[[Sequence[int]], dict[int, schemas.ParagraphRef]],
     request_id: str = "",
     timeout_s: float | None = None,
+    heartbeat_s: float | None = None,
 ) -> Iterator[str]:
-    """The /ask event stream. The deadline is checked as each step finishes; a step in
-    progress is bounded by the model's own timeout (THEMIS_LLM_TIMEOUT_S)."""
+    """The /ask event stream. The deadline is checked as each step finishes and at every
+    heartbeat. With ``heartbeat_s``, a ": keep-alive" comment is sent whenever a step has
+    run that long without news, so proxies don't close a connection that's only waiting
+    for the model (a step can take minutes on a CPU)."""
     started = time.perf_counter()
     result: AgentResult | None = None
+    steps = agent.steps(body.question, body.audience)
     try:
-        for step, update in agent.steps(body.question, body.audience):
+        for item in _on_own_thread(steps, heartbeat_s) if heartbeat_s else steps:
+            if timeout_s is not None and time.perf_counter() - started > timeout_s:
+                raise AskTimeoutError(f"no answer within {timeout_s:.0f} s")
+            if item is None:
+                yield ": keep-alive\n\n"
+                continue
+            step, update = item
             yield sse("status", {"step": step, **progress(step, update)})
             result = update.get("result", result)
             if timeout_s is not None and time.perf_counter() - started > timeout_s:
@@ -488,6 +544,7 @@ def build_services(settings: Settings) -> Services:
             reads_per_minute=settings.api_reads_per_minute,
             max_body_bytes=settings.api_max_body_bytes,
             ask_timeout_s=settings.api_ask_timeout_s,
+            heartbeat_s=settings.api_heartbeat_s,
         ),
     )
 

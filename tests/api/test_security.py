@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from tests.agent.test_graph import ARREST, REASONS, FakeSearch
 from tests.api.test_app import QUERY, client, events
 from themis.agent.state import Passage
-from themis.api.app import Services, _ask_events
+from themis.api.app import Services, _ask_events, _on_own_thread
 from themis.api.schemas import AskRequest
 from themis.api.security import Policy, RateLimiter, key_id
 from themis.config import Settings
@@ -229,3 +229,39 @@ def test_a_slow_answer_ends_with_a_timeout_event() -> None:
     name, data = events(stream)[-1]
     assert name == "error"
     assert data == {"code": "timeout", "detail": "no answer within 0 s", "request_id": "req-9"}
+
+
+def test_a_long_step_sends_keep_alive_comments_and_still_answers() -> None:
+    class SlowSearch(FakeSearch):
+        def __call__(self, query: str, filters: SearchFilters, limit: int) -> list[Passage]:
+            time.sleep(0.1)
+            return super().__call__(query, filters, limit)
+
+    app = client(search=SlowSearch({QUERY: [ARREST, REASONS]})).app
+    assert isinstance(app, FastAPI)
+    services: Services = app.state.services
+    stream = "".join(
+        _ask_events(services.agent(MemoryRecorder()), AskRequest(question="Is bail a right?"),
+                    MemoryRecorder(), services.paragraph_refs, "req-7", heartbeat_s=0.02)
+    )  # fmt: skip
+
+    assert ": keep-alive\n\n" in stream
+    assert events(stream)[-1][0] == "final"
+
+
+def test_closing_the_stream_stops_the_work_at_the_next_step() -> None:
+    finished: list[str] = []
+
+    def steps() -> Iterator[tuple[str, int]]:
+        for name in ("one", "two", "three"):
+            time.sleep(0.05)
+            finished.append(name)
+            yield name, 0
+
+    stream = _on_own_thread(steps(), heartbeat_s=1.0)
+    assert next(stream) == ("one", 0)
+    stream.close()  # the client went away
+    time.sleep(0.2)
+
+    assert finished[:2] == ["one", "two"]
+    assert "three" not in finished
