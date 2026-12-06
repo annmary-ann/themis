@@ -32,7 +32,7 @@ Themis isn't a replacement for a bigger model's knowledge: with the small local 
 
 ## Try it
 
-You need [Docker](https://docs.docker.com/get-docker/) and [Ollama](https://ollama.com/download), about 8 GB of free RAM and 6 GB of disk. No account and no API key.
+You need [Docker](https://docs.docker.com/get-docker/) and [Ollama](https://ollama.com/download), about 8 GB of free RAM and 10 GB of free disk. No account and no API key.
 
 ```bash
 ollama pull qwen2.5:3b                     # the default local model (1.9 GB)
