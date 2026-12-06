@@ -10,6 +10,23 @@ Themis answers legal research questions from the text of Supreme Court judgments
 
 > 🚧 **In active development.** v1.0 is planned for 18 December 2026. Progress is tracked on the [project board](https://github.com/users/annmary-ann/projects/6).
 
+## Try it
+
+Everything runs on your machine, free: no API key, no account, and nothing leaves the laptop. You need [Docker](https://docs.docker.com/get-docker/) and [Ollama](https://ollama.com/download), about 8 GB of free RAM and 6 GB of disk.
+
+```bash
+ollama pull qwen2.5:3b                     # the default local model (1.9 GB)
+git clone https://github.com/annmary-ann/themis && cd themis
+docker compose --profile demo up           # first run: downloads a 330 MB corpus snapshot and loads it (~5 min)
+```
+
+Then open http://localhost:8000 and ask a question. With the 3B model on a laptop CPU an answer takes 1 to 5 minutes; the page shows each step as it works. Traces of every request are at http://localhost:16686.
+
+- The snapshot holds the 2015-2024 Supreme Court judgments (7,858 judgments split into numbered paragraphs, with statute and case references) and vector embeddings for 2022. It loads only into an empty database, so later runs start in seconds.
+- **Linux:** Ollama listens on 127.0.0.1 by default, which containers can't reach. Start it with `OLLAMA_HOST=0.0.0.0 ollama serve`.
+- **Another model:** pull it, then `THEMIS_LLM_MODEL=qwen3:4b docker compose --profile demo up`. Any OpenAI-compatible server works too (see [Language model](#language-model)).
+- Stop with `Ctrl+C`. `docker compose --profile demo down -v` removes everything, including the database.
+
 ## Planned architecture
 
 Full design: [`docs/architecture.md`](docs/architecture.md). Key decisions are recorded as [ADRs](docs/adr/).
