@@ -319,3 +319,45 @@ A claim passes at entailment ≥ 0.7, as in the verifier.
 - **The frame guard** (`themis.verify.frames`) runs after an NLI pass. It reads the paragraph's sentence that best matches the claim. If that sentence frames its content as denied, argued, rejected or reversed, and the claim doesn't carry the frame itself, the claim fails. With it, no model passes a wrong probe claim. It costs one true probe (n07b: "a conviction can rest on a hostile witness's evidence", restating "there is no rule that a conviction cannot rest on …").
 - **Held-out check.** The probes were written alongside the guard, so they can't show its cost on unseen text. Against the answer set's key points (true statements written for #23, before the guard existed), 163 of 255 pass NLI against their gold paragraphs. The guard blocks 7 of those (4.3%). Some of the 7 restate a party's submission or a lower court's view, which is arguably right to block. The rest are true points lost because the best-matching sentence carries a frame.
 - **Decision:** keep xsmall. With the guard it is as safe as the larger models on these probes, at less than half the latency.
+
+## Load test (#27)
+
+**Question:** how many people can use one Themis server at once, and where does it slow down?
+
+`uv run poe load-test` runs [k6](https://k6.io) from its Docker image against the API on a laptop (8 logical CPUs, 15 GB RAM, Docker Desktop on Windows), with the full 2015-2024 corpus. Each stage keeps N users sending requests back to back for 60 s (30 s for vector), cycling through the 50 queries in `evals/search-latency-queries.txt`. Rate limits were raised for the test. How to run it: [`loadtest/README.md`](../loadtest/README.md).
+
+### `/search`
+
+| Strategy | Users | Requests/s | p50 | p95 | p99 | Errors |
+|---|---|---|---|---|---|---|
+| hybrid-rerank (default) | 1 | 0.95 | 1.04 s | 1.23 s | 1.33 s | 0 |
+| | 2 | 1.6 | 1.26 s | 1.59 s | 1.66 s | 0 |
+| | 4 | 3.2 | 1.24 s | 1.58 s | 1.79 s | 0 |
+| | 8 | 3.9 | 2.16 s | 2.52 s | 2.70 s | 0 |
+| vector | 1 | 29 | 32 ms | 43 ms | 77 ms | 0 |
+| | 4 | 35 | 113 ms | 155 ms | 201 ms | 0 |
+| | 16 | 30 | 529 ms | 737 ms | 804 ms | 0 |
+
+### `/ask`, without the language model
+
+The preview server's stand-in model (`poe preview-page`) drafts instantly by quoting the top paragraphs, so these numbers are everything except the model: classification and query plumbing, search, grading, the citation verifier (NLI on every cited sentence) and streaming.
+
+| Users | Answers/s | p50 | p95 | p99 | Errors |
+|---|---|---|---|---|---|
+| 1 | 0.52 | 1.27 s | 3.41 s | 7.17 s | 0 |
+| 2 | 0.53 | 2.75 s | 15.8 s | 20.9 s | 0 |
+| 4 | 0.57 | 4.44 s | 25.6 s | 30.6 s | 0 |
+| 8 | 0.92 | 4.70 s | 39.2 s | 49.8 s | 0 |
+
+### What the numbers say
+
+1. **Search scales to the CPU, then queues.** Hybrid-rerank throughput grows almost linearly to 4 users (3.2 requests/s) and flattens at 8 (3.9/s), where the latency added is waiting time. The reranker's 1.5 s budget keeps p99 under 3 s; under load it caps quality rather than time, since fewer candidates get reranked inside the budget.
+2. **Vector search is ~30x cheaper**, about 30 requests/s from one laptop, flat from 1 to 16 users.
+3. **Without the model, an answer costs about a second of CPU**, but the verifier and reranker models are shared, so extra users mostly wait: throughput stays near 0.5-0.9 answers/s and the tail grows (p95 39 s at 8 users). Questions whose drafts cite many sentences cost the most.
+4. **The model dominates everything.** With qwen2.5:3b on this laptop's CPU an answer takes minutes (p50 283 s in the answer eval), and one Ollama server works on one request at a time. So one laptop serves one person asking at a time; the rest of the pipeline only matters once the model is on a GPU or a hosted API.
+5. **No errors** at any level: no timeouts, 5xx or dropped streams.
+
+### Limits
+
+- One machine, no network between client and server: real deployments add network time and would run several API workers.
+- The `/ask` stand-in drafts short extracts, so the verifier checks fewer and shorter sentences than with a real model's answers.

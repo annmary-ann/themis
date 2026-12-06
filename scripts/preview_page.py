@@ -31,17 +31,23 @@ from themis.verify.verifier import build_verifier
 _SOURCE = re.compile(r"\[S(\d+)\] [^\n]*\n([^\n]+)")
 
 
-def extractive(messages: Sequence[Message], _params: Params) -> str:
-    system, user = messages[0].content, messages[-1].content
-    if "in scope" in system:
-        return json.dumps({"category": "indian_law", "reason": "preview", "year_from": None,
+def extractive(messages: Sequence[Message], params: Params) -> str:
+    # Structured calls are told apart by the fields their schema asks for, not by prompt
+    # wording, which changes as the prompts are tuned.
+    user = messages[-1].content
+    properties = (params.schema or {}).get("properties", {})
+    fields = set(properties) if isinstance(properties, dict) else set()
+    if "category" in fields:
+        return json.dumps({"reason": "preview", "category": "indian_law", "year_from": None,
                            "year_to": None})  # fmt: skip
-    if "search queries" in system:
-        return json.dumps({"queries": [user]})
-    if "For each source" in system:
+    if "queries" in fields:
+        return json.dumps({"queries": [user.strip().splitlines()[-1][:200]]})
+    if "relevant" in fields:
         return json.dumps({"relevant": [f"S{n}" for n, _ in _SOURCE.findall(user)][:4]})
-    if "support the sentence" in system:
+    if "supported" in fields:
         return json.dumps({"supported": False, "reason": "preview: no judge"})
+    if fields:
+        raise ValueError(f"preview stand-in has no reply for a schema with {sorted(fields)}")
     sentences = []
     for number, text in _SOURCE.findall(user)[:3]:
         body = re.sub(r"^\(?\d+[.)]\s*", "", text.strip())  # the paragraph's own number
