@@ -232,3 +232,4 @@ reports/
 !tests/fixtures/*.parquet
 !tests/fixtures/*.pdf
 !tests/fixtures/judgments/*.gz
+/snapshot/

@@ -1,6 +1,14 @@
+# Try it (#90): Ollama on this machine with `ollama pull qwen2.5:3b`, then
+#   docker compose --profile demo up      downloads the corpus snapshot once, serves http://localhost:8000
+#
 # Local development stack.
 #   uv run poe up        start Postgres + Jaeger and apply migrations
 #   uv run poe down      stop everything (data is kept in the pgdata volume)
+
+x-snapshot: &snapshot
+  # Prebuilt corpus: 2015-2024 judgments, paragraphs and references, 2022 embeddings (docs/data.md)
+  THEMIS_SNAPSHOT_URL: ${THEMIS_SNAPSHOT_URL:-https://github.com/annmary-ann/themis/releases/download/snapshot-v1/themis-corpus-v1.dump}
+  THEMIS_SNAPSHOT_SHA256: ${THEMIS_SNAPSHOT_SHA256:-a602b8cd266fe909a60ee7e791ab57abd90f678a6b87f05be607a6c8be70c15f}
 
 services:
   db:
@@ -29,6 +37,35 @@ services:
       - "4317:4317"   # OTLP gRPC
       - "4318:4318"   # OTLP HTTP
 
+  snapshot-fetch:
+    image: curlimages/curl:8.11.1
+    entrypoint: ["sh", "/demo/fetch-snapshot.sh"]
+    environment: *snapshot
+    volumes:
+      - ./scripts/demo:/demo:ro
+      - snapshot:/snapshot
+    user: "0" # writes into the fresh named volume
+    restart: "no"
+    profiles: ["demo"]
+
+  snapshot-restore:
+    image: pgvector/pgvector:pg16
+    entrypoint: ["sh", "/demo/restore-snapshot.sh"]
+    environment:
+      POSTGRES_USER: themis
+      POSTGRES_PASSWORD: themis
+      POSTGRES_DB: themis
+    volumes:
+      - ./scripts/demo:/demo:ro
+      - snapshot:/snapshot:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      snapshot-fetch:
+        condition: service_completed_successfully
+    restart: "no"
+    profiles: ["demo"]
+
   migrate:
     build: .
     command: ["alembic", "upgrade", "head"]
@@ -37,6 +74,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      snapshot-restore: # demo profile only: load the snapshot first, then migrate it up to date
+        condition: service_completed_successfully
+        required: false
     restart: "no"
 
   app:
@@ -47,6 +87,9 @@ services:
       THEMIS_DATA_DIR: /app/data
       THEMIS_REPORTS_DIR: /app/reports
       THEMIS_OLLAMA_URL: http://host.docker.internal:11434 # Ollama on the host, if installed
+      THEMIS_LLM_MODEL: ${THEMIS_LLM_MODEL:-qwen2.5:3b} # any model you've pulled into Ollama
+      THEMIS_LLM_TIMEOUT_S: ${THEMIS_LLM_TIMEOUT_S:-300} # small models on a laptop CPU are slow
+      THEMIS_API_ASK_TIMEOUT_S: ${THEMIS_API_ASK_TIMEOUT_S:-900} # a whole answer: several model calls
     ports:
       - "8000:8000" # the API (#20): `poe api`, then http://localhost:8000/docs
     extra_hosts:
@@ -57,8 +100,9 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    profiles: ["app"] # started on demand: `poe api` serves, `poe cli ...` runs a command
+    profiles: ["app", "demo"] # started on demand: `poe api` serves, `poe cli ...` runs a command
 
 volumes:
   pgdata:
   themis-data:
+  snapshot: # the downloaded corpus snapshot (demo profile); `docker volume rm themis_snapshot` frees it
