@@ -8,7 +8,7 @@
 x-snapshot: &snapshot
   # Prebuilt corpus: 2015-2024 judgments, paragraphs and references, 2022 embeddings (docs/data.md)
   THEMIS_SNAPSHOT_URL: ${THEMIS_SNAPSHOT_URL:-https://github.com/annmary-ann/themis/releases/download/snapshot-v1/themis-corpus-v1.dump}
-  THEMIS_SNAPSHOT_SHA256: ${THEMIS_SNAPSHOT_SHA256:-PENDING}
+  THEMIS_SNAPSHOT_SHA256: ${THEMIS_SNAPSHOT_SHA256:-a602b8cd266fe909a60ee7e791ab57abd90f678a6b87f05be607a6c8be70c15f}
 
 services:
   db:
