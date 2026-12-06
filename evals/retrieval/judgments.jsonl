@@ -6,7 +6,6 @@
 {"query_id": "k01", "source_path": "2022_9_207_238", "ordinal": 7, "label": "2", "content_sha": "950471cc581d", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k01", "source_path": "2022_17_883_929", "ordinal": 56, "label": "14", "content_sha": "523efbc1e0f1", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k01", "source_path": "2022_1_661_695", "ordinal": 38, "label": "30", "content_sha": "11b23caee122", "grade": 0, "reason": "", "reviewed": false}
-{"query_id": "k01", "source_path": "2022_13_808_840", "ordinal": 23, "label": "16", "content_sha": "64f87e93a90c", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k01", "source_path": "2022_17_318_343", "ordinal": 41, "label": "8.1", "content_sha": "65a196f95cb0", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k01", "source_path": "2022_2_126_154", "ordinal": 6, "label": "2", "content_sha": "5c337c11a9fb", "grade": 1, "reason": "CBDT circular: freebies ineligible under Explanation 1 to s.37(1)", "reviewed": false}
 {"query_id": "k01", "source_path": "2022_2_126_154", "ordinal": 40, "label": "36", "content_sha": "6dce20687989", "grade": 2, "reason": "assessee's participation prohibited; deduction denied", "reviewed": false}
@@ -41,7 +40,6 @@
 {"query_id": "k03", "source_path": "2022_16_565_592", "ordinal": 26, "label": "14", "content_sha": "7aeca8f5e3f6", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k03", "source_path": "2022_18_1053_1081", "ordinal": 28, "label": "13", "content_sha": "e2aea9091d9d", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k03", "source_path": "2022_5_1112_1170", "ordinal": 50, "label": "44", "content_sha": "96bbd64ae641", "grade": 0, "reason": "", "reviewed": false}
-{"query_id": "k03", "source_path": "2022_13_808_840", "ordinal": 23, "label": "16", "content_sha": "64f87e93a90c", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k03", "source_path": "2022_17_451_490", "ordinal": 26, "label": "10", "content_sha": "07bde1ee34d5", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k03", "source_path": "2022_11_1020_1097", "ordinal": 86, "label": "24", "content_sha": "b9863a54c6d6", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k03", "source_path": "2022_8_1121_1165", "ordinal": 55, "label": "40", "content_sha": "e42279c71ea9", "grade": 0, "reason": "", "reviewed": false}
@@ -98,7 +96,6 @@
 {"query_id": "k05", "source_path": "2022_9_819_835", "ordinal": 12, "label": "7", "content_sha": "7da2e089e633", "grade": 1, "reason": "respondent's submissions on the arbitrator's discretion", "reviewed": false}
 {"query_id": "k06", "source_path": "2022_2_925_960", "ordinal": 64, "label": "59", "content_sha": "be13aa4da70c", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k06", "source_path": "2022_9_785_818", "ordinal": 16, "label": "10", "content_sha": "503f2af4c6f8", "grade": 0, "reason": "", "reviewed": false}
-{"query_id": "k06", "source_path": "2022_10_102_126", "ordinal": 29, "label": "18", "content_sha": "db4c8e85b46a", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k06", "source_path": "2022_12_761_796", "ordinal": 57, "label": "54", "content_sha": "243988502a7c", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k06", "source_path": "2022_19_1094_1139", "ordinal": 45, "label": "35", "content_sha": "5296a2e7b22d", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k06", "source_path": "2022_15_692_729", "ordinal": 39, "label": "15", "content_sha": "97f9ce24f6f7", "grade": 0, "reason": "", "reviewed": false}
@@ -117,7 +114,6 @@
 {"query_id": "k06", "source_path": "2022_1_700_714", "ordinal": 8, "label": "2", "content_sha": "e62c2d415e17", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k07", "source_path": "2022_11_585_691", "ordinal": 84, "label": "61", "content_sha": "df2c1df921c7", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k07", "source_path": "2022_19_879_976", "ordinal": 24, "label": "5", "content_sha": "41ec38e54df4", "grade": 0, "reason": "", "reviewed": false}
-{"query_id": "k07", "source_path": "2022_13_808_840", "ordinal": 23, "label": "16", "content_sha": "64f87e93a90c", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k07", "source_path": "2022_8_301_348", "ordinal": 23, "label": "16", "content_sha": "22545399e268", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k07", "source_path": "2022_17_318_343", "ordinal": 41, "label": "8.1", "content_sha": "65a196f95cb0", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k07", "source_path": "2022_12_810_872", "ordinal": 70, "label": "8.2", "content_sha": "97847ed184ea", "grade": 0, "reason": "", "reviewed": false}
@@ -158,7 +154,6 @@
 {"query_id": "k08", "source_path": "2022_5_319_425", "ordinal": 131, "label": "115", "content_sha": "129b9a00dc07", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k09", "source_path": "2022_4_888_925", "ordinal": 28, "label": "22", "content_sha": "d593bf358586", "grade": 1, "reason": "Regulation 3 and related provisions extracted", "reviewed": false}
 {"query_id": "k09", "source_path": "2022_9_1063_1128", "ordinal": 70, "label": "9", "content_sha": "f30450a9175c", "grade": 0, "reason": "", "reviewed": false}
-{"query_id": "k09", "source_path": "2022_10_102_126", "ordinal": 29, "label": "18", "content_sha": "db4c8e85b46a", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k09", "source_path": "2022_13_660_710", "ordinal": 39, "label": "16", "content_sha": "feac6ef66bb2", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k09", "source_path": "2022_5_721_759", "ordinal": 32, "label": "25", "content_sha": "913f2368f386", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k09", "source_path": "2022_9_785_818", "ordinal": 16, "label": "10", "content_sha": "503f2af4c6f8", "grade": 0, "reason": "", "reviewed": false}
@@ -345,7 +340,6 @@
 {"query_id": "k18", "source_path": "2022_3_899_961", "ordinal": 109, "label": "67", "content_sha": "2e779d49c9f3", "grade": 2, "reason": "liability fortified by the insurance claim received", "reviewed": false}
 {"query_id": "k18", "source_path": "2022_3_899_961", "ordinal": 48, "label": "27", "content_sha": "3d8c6850de58", "grade": 1, "reason": "distiller's challenge to the duty demand", "reviewed": false}
 {"query_id": "k18", "source_path": "2022_3_899_961", "ordinal": 114, "label": "71", "content_sha": "3b7a3943e258", "grade": 2, "reason": "holds excise duty on liquor lost in the fire rightly demanded", "reviewed": false}
-{"query_id": "k19", "source_path": "2022_13_808_840", "ordinal": 23, "label": "16", "content_sha": "64f87e93a90c", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k19", "source_path": "2022_9_785_818", "ordinal": 16, "label": "10", "content_sha": "503f2af4c6f8", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k19", "source_path": "2022_19_1094_1139", "ordinal": 45, "label": "35", "content_sha": "5296a2e7b22d", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k19", "source_path": "2022_17_883_929", "ordinal": 56, "label": "14", "content_sha": "523efbc1e0f1", "grade": 0, "reason": "", "reviewed": false}
@@ -365,9 +359,7 @@
 {"query_id": "k19", "source_path": "2022_11_291_368", "ordinal": 15, "label": "1", "content_sha": "a3e222dbca7a", "grade": 2, "reason": "seed: appeals against winding up under s.271(c)", "reviewed": false}
 {"query_id": "k19", "source_path": "2022_11_291_368", "ordinal": 59, "label": "6.17", "content_sha": "0ac9d6b2ed13", "grade": 1, "reason": "s.271 as it now stands", "reviewed": false}
 {"query_id": "k19", "source_path": "2022_11_291_368", "ordinal": 61, "label": "6.19", "content_sha": "daf7247a529a", "grade": 1, "reason": "authorisation and sanction for filing a winding-up petition", "reviewed": false}
-{"query_id": "k19", "source_path": "2022_10_102_126", "ordinal": 29, "label": "18", "content_sha": "db4c8e85b46a", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k19", "source_path": "2022_12_641_666", "ordinal": 47, "label": "43", "content_sha": "ba1a52dd80df", "grade": 0, "reason": "", "reviewed": false}
-{"query_id": "k20", "source_path": "2022_13_463_483", "ordinal": 27, "label": "23", "content_sha": "6718d921f785", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k20", "source_path": "2022_18_351_379", "ordinal": 12, "label": "6", "content_sha": "c5bbbf3ed65c", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k20", "source_path": "2022_11_505_538", "ordinal": 14, "label": "1", "content_sha": "c6916547ae34", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k20", "source_path": "2022_5_678_691", "ordinal": 7, "label": "2", "content_sha": "39ed2b902ad0", "grade": 2, "reason": "seed: refuelling helper appointed on the strength of an SSLC", "reviewed": false}
@@ -442,7 +434,6 @@
 {"query_id": "k23", "source_path": "2022_4_209_224", "ordinal": 16, "label": "13", "content_sha": "5b81e57d13da", "grade": 1, "reason": "hospital's reply denying negligence", "reviewed": false}
 {"query_id": "k23", "source_path": "2022_4_209_224", "ordinal": 11, "label": "8", "content_sha": "421facffb548", "grade": 1, "reason": "colonic perforation and emergency laparotomy", "reviewed": false}
 {"query_id": "k24", "source_path": "2022_14_679_746", "ordinal": 31, "label": "22", "content_sha": "54d5d166de02", "grade": 0, "reason": "", "reviewed": false}
-{"query_id": "k24", "source_path": "2022_16_428_449", "ordinal": 30, "label": "12", "content_sha": "ec717cd35de6", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k24", "source_path": "2022_9_785_818", "ordinal": 16, "label": "10", "content_sha": "503f2af4c6f8", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k24", "source_path": "2022_16_358_398", "ordinal": 52, "label": "10", "content_sha": "93d8c62abd03", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "k24", "source_path": "2022_14_591_637", "ordinal": 52, "label": "39", "content_sha": "a9d76b1b900d", "grade": 0, "reason": "", "reviewed": false}
@@ -828,7 +819,6 @@
 {"query_id": "t18", "source_path": "2022_13_660_710", "ordinal": 39, "label": "16", "content_sha": "feac6ef66bb2", "grade": 1, "reason": "s.11(6) application after a full and final settlement", "reviewed": false}
 {"query_id": "t18", "source_path": "2022_7_901_927", "ordinal": 32, "label": "6.4", "content_sha": "725f75f84507", "grade": 1, "reason": "can the court terminate an arbitrator's mandate under s.11(6)", "reviewed": false}
 {"query_id": "t18", "source_path": "2022_16_399_419", "ordinal": 24, "label": "8", "content_sha": "54e790c8835b", "grade": 1, "reason": "TRF and ineligibility of the appointing authority", "reviewed": false}
-{"query_id": "t18", "source_path": "2022_13_808_840", "ordinal": 23, "label": "16", "content_sha": "64f87e93a90c", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "t18", "source_path": "2022_5_1112_1170", "ordinal": 50, "label": "44", "content_sha": "96bbd64ae641", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "t18", "source_path": "2022_2_925_960", "ordinal": 64, "label": "59", "content_sha": "be13aa4da70c", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "t18", "source_path": "2022_9_785_818", "ordinal": 16, "label": "10", "content_sha": "503f2af4c6f8", "grade": 0, "reason": "", "reviewed": false}
@@ -845,12 +835,10 @@
 {"query_id": "t18", "source_path": "2022_7_901_927", "ordinal": 40, "label": "8", "content_sha": "a86c559d84e9", "grade": 1, "reason": "s.11(6) not maintainable to terminate a mandate", "reviewed": false}
 {"query_id": "t18", "source_path": "2022_13_933_945", "ordinal": 24, "label": "6.7", "content_sha": "0f4fb9beb45f", "grade": 2, "reason": "who decides non-arbitrability at the s.11 stage", "reviewed": false}
 {"query_id": "t18", "source_path": "2022_7_901_927", "ordinal": 28, "label": "6", "content_sha": "f494599a415e", "grade": 1, "reason": "questions framed on s.11(6) powers", "reviewed": false}
-{"query_id": "t19", "source_path": "2022_13_808_840", "ordinal": 23, "label": "16", "content_sha": "64f87e93a90c", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "t19", "source_path": "2022_5_1112_1170", "ordinal": 50, "label": "44", "content_sha": "96bbd64ae641", "grade": 1, "reason": "IBC definitions and the start of insolvency on default", "reviewed": false}
 {"query_id": "t19", "source_path": "2022_17_567_600", "ordinal": 41, "label": "36", "content_sha": "d5866365cd47", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "t19", "source_path": "2022_18_100_109", "ordinal": 16, "label": "14", "content_sha": "9aaed0a49bc6", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "t19", "source_path": "2022_9_1063_1128", "ordinal": 70, "label": "9", "content_sha": "f30450a9175c", "grade": 0, "reason": "", "reviewed": false}
-{"query_id": "t19", "source_path": "2022_16_428_449", "ordinal": 30, "label": "12", "content_sha": "ec717cd35de6", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "t19", "source_path": "2022_12_139_168", "ordinal": 21, "label": "17", "content_sha": "5d5ebbf8f1f0", "grade": 1, "reason": "text of ss.6 and 7 IBC", "reviewed": false}
 {"query_id": "t19", "source_path": "2022_17_236_262", "ordinal": 50, "label": "48", "content_sha": "9332f482a0df", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "t19", "source_path": "2022_13_437_450", "ordinal": 12, "label": "5.2", "content_sha": "6e9544da7144", "grade": 0, "reason": "", "reviewed": false}
@@ -869,7 +857,7 @@
 {"query_id": "t19", "source_path": "2022_5_1112_1170", "ordinal": 59, "label": "53", "content_sha": "f3c6aee51803", "grade": 1, "reason": "CIRP commences on admission under s.7(5)", "reviewed": false}
 {"query_id": "t19", "source_path": "2022_12_139_168", "ordinal": 55, "label": "51", "content_sha": "d4ab567d908b", "grade": 1, "reason": "default to any financial creditor suffices under s.7(1)", "reviewed": false}
 {"query_id": "t19", "source_path": "2022_18_380_390", "ordinal": 14, "label": "11", "content_sha": "6c5a69046d83", "grade": 0, "reason": "", "reviewed": false}
-{"query_id": "t20", "source_path": "2022_10_102_126", "ordinal": 29, "label": "18", "content_sha": "db4c8e85b46a", "grade": 2, "reason": "s.141(2): directors liable for consent, connivance or neglect", "reviewed": false}
+{"query_id": "t20", "source_path": "2022_10_102_126", "ordinal": 27, "label": "16", "content_sha": "986006cec613", "grade": 2, "reason": "s.141 vicarious liability: quotes K.K. Ahuja on s.141(1) persons in charge and s.141(2) consent, connivance or neglect", "reviewed": false}
 {"query_id": "t20", "source_path": "2022_5_1112_1170", "ordinal": 50, "label": "44", "content_sha": "96bbd64ae641", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "t20", "source_path": "2022_13_660_710", "ordinal": 39, "label": "16", "content_sha": "feac6ef66bb2", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "t20", "source_path": "2022_4_615_631", "ordinal": 14, "label": "7", "content_sha": "f48c8dfcac05", "grade": 1, "reason": "Pratap Chand and Aneeta Hada on vicarious liability", "reviewed": false}
@@ -882,10 +870,8 @@
 {"query_id": "t20", "source_path": "2022_14_458_477", "ordinal": 26, "label": "22", "content_sha": "b789bce36d1d", "grade": 1, "reason": "argument for strict construction of s.141", "reviewed": false}
 {"query_id": "t20", "source_path": "2022_14_573_590", "ordinal": 31, "label": "17", "content_sha": "37f686efc045", "grade": 2, "reason": "only persons in charge of the business are liable", "reviewed": false}
 {"query_id": "t20", "source_path": "2022_4_615_631", "ordinal": 17, "label": "10", "content_sha": "4233193cfb09", "grade": 2, "reason": "National Small Industries Corp: specific averments needed", "reviewed": false}
-{"query_id": "t20", "source_path": "2022_10_102_126", "ordinal": 28, "label": "17", "content_sha": "03d90a43f0e9", "grade": 2, "reason": "vicarious liability by legal fiction; strict construction", "reviewed": false}
 {"query_id": "t20", "source_path": "2022_9_634_668", "ordinal": 41, "label": "34", "content_sha": "c970ade2e925", "grade": 2, "reason": "SMS Pharmaceuticals on ss.138 and 141", "reviewed": false}
 {"query_id": "t21", "source_path": "2022_2_925_960", "ordinal": 64, "label": "59", "content_sha": "be13aa4da70c", "grade": 0, "reason": "", "reviewed": false}
-{"query_id": "t21", "source_path": "2022_10_102_126", "ordinal": 29, "label": "18", "content_sha": "db4c8e85b46a", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "t21", "source_path": "2022_12_320_390", "ordinal": 114, "label": "20", "content_sha": "16d35719abd4", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "t21", "source_path": "2022_5_629_656", "ordinal": 15, "label": "12", "content_sha": "39c1fb80189d", "grade": 0, "reason": "", "reviewed": false}
 {"query_id": "t21", "source_path": "2022_13_660_710", "ordinal": 39, "label": "16", "content_sha": "feac6ef66bb2", "grade": 0, "reason": "", "reviewed": false}
