@@ -35,9 +35,15 @@
         <button id="ask-button" type="submit">Ask</button>
       </form>
 
+      <div id="examples" hidden>
+        <p class="examples-label">Or open a saved answer:</p>
+        <ul id="example-list"></ul>
+      </div>
+
       <ol id="progress" aria-live="polite"></ol>
 
       <article id="result" hidden aria-live="polite">
+        <p id="saved-note" class="saved-note" hidden></p>
         <div id="answer"></div>
         <details id="searches" hidden>
           <summary>What Themis searched for</summary>

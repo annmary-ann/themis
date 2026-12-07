@@ -16,7 +16,8 @@ short_description: Indian Supreme Court research; every citation verified
 
 This Space runs the whole thing in one container on the **free CPU tier** (2 vCPU, 16 GB RAM): Postgres with pgvector, the local model qwen2.5:3b through Ollama, and the Themis API and page. Nothing calls a paid service, so it can't cost anything.
 
-- **Slow by design.** Answers take several minutes on 2 shared CPUs, and Ollama answers one question at a time, so others wait their turn. The page shows each step as it happens.
+- **Saved answers open at once.** A few example questions under the box show answers recorded through the same pipeline (unedited, labelled with the date and model); their citations open live.
+- **Live answers are slow.** They take several minutes on 2 shared CPUs, and Ollama answers one question at a time, so others wait their turn. The page shows each step as it happens.
 - **Limits:** 2 questions per minute and 60 searches per minute per visitor.
 - **Sleeps when idle.** Free Spaces pause after 48 hours without visitors; the first visit after that takes a minute to wake up.
 - Research tool, not legal advice. Data: CC-BY-4.0, Indian Supreme Court Judgments dataset (Dattam Labs) on AWS Open Data.
