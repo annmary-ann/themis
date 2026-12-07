@@ -15,7 +15,8 @@ fi
 echo "$sha  /tmp/themis.dump" | sha256sum -c -
 
 initdb -U themis --auth=trust -E UTF8 >/dev/null
-pg_ctl -w -o "-c listen_addresses=127.0.0.1 -c shared_buffers=256MB" -l /tmp/pg.log start
+pg_ctl -w -o "-c listen_addresses=127.0.0.1 -c unix_socket_directories=/tmp -c shared_buffers=256MB" \
+  -l /tmp/pg.log start || { cat /tmp/pg.log; exit 1; }
 createdb -h 127.0.0.1 -U themis themis
 pg_restore -h 127.0.0.1 -U themis -d themis --no-owner --exit-on-error /tmp/themis.dump
 rm /tmp/themis.dump
