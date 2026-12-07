@@ -15,8 +15,16 @@ fi
 echo "$sha  /tmp/themis.dump" | sha256sum -c -
 
 initdb -U themis --auth=trust -E UTF8 >/dev/null
-pg_ctl -w -o "-c listen_addresses=127.0.0.1 -c unix_socket_directories=/tmp -c shared_buffers=256MB" \
-  -l /tmp/pg.log start || { cat /tmp/pg.log; exit 1; }
+# Kept in the image's PGDATA, so start.sh gets them too. uid 1000 can't write
+# /var/run/postgresql, and builds and Spaces give /dev/shm only 64 MB (parallel
+# vacuum and queries need more), so the socket and shared memory live elsewhere.
+cat >> "$PGDATA/postgresql.conf" <<'CONF'
+listen_addresses = '127.0.0.1'
+unix_socket_directories = '/tmp'
+dynamic_shared_memory_type = mmap
+shared_buffers = 256MB
+CONF
+pg_ctl -w -l /tmp/pg.log start || { cat /tmp/pg.log; exit 1; }
 createdb -h 127.0.0.1 -U themis themis
 pg_restore -h 127.0.0.1 -U themis -d themis --no-owner --exit-on-error /tmp/themis.dump
 rm /tmp/themis.dump
