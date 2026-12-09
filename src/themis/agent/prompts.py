@@ -24,6 +24,13 @@ SCOPE = (
 # How much of each paragraph the grader reads: enough to judge, cheap enough to batch.
 GRADE_CHARS = 700
 
+# All the source text one draft or re-ask may carry (#32). Paragraphs run to 10,000
+# words, so eight in full can pass any context window (t24 needed 10,502 tokens). About
+# 5k tokens: with the draft and the instructions it fits THEMIS_OLLAMA_NUM_CTX=8192.
+DRAFT_SOURCE_CHARS = 20_000
+# Less room than this left: a further paragraph would be too short a cut to be of use.
+MIN_CUT_CHARS = 400
+
 
 Category = Literal["indian_law", "other_country", "not_legal", "services"]
 
@@ -88,14 +95,31 @@ def rewrite(question: str, tried: Sequence[str], found: int) -> list[Message]:
     ]
 
 
-def _sources(passages: Sequence[Passage], chars: int | None = None) -> str:
+def _sources(
+    passages: Sequence[Passage], chars: int | None = None, budget: int | None = None
+) -> str:
+    """Numbered sources: each cut to ``chars``, and all of them to ``budget`` in total.
+    Over budget, whole paragraphs go in by rank until one doesn't fit; that one is cut to
+    the room left and the rest are left out. Labels keep their numbers either way, and the
+    verifier still checks every citation against the full paragraph."""
     blocks = []
+    room = budget
     for i, p in enumerate(passages, start=1):
         text = " ".join(p.text.split())
         if chars is not None and len(text) > chars:
             text = text[:chars] + " ..."
+        if room is not None:
+            if room < MIN_CUT_CHARS:
+                break
+            if len(text) > room:
+                text = text[:room] + " ..."
+            room -= len(text)
         blocks.append(f"[S{i}] {p.anchor}\n{text}")
     return "\n\n".join(blocks)
+
+
+def _draft_sources(passages: Sequence[Passage]) -> str:
+    return _sources(passages, budget=DRAFT_SOURCE_CHARS)
 
 
 def grade(question: str, passages: Sequence[Passage]) -> list[Message]:
@@ -172,7 +196,7 @@ def draft(question: str, audience: Audience, passages: Sequence[Passage]) -> lis
             "system",
             f"{SCOPE} Answer the question. {STYLES[audience].instructions} {CITATION_RULES}",
         ),
-        Message("user", f"Question: {question}\n\nSources:\n\n{_sources(passages)}"),
+        Message("user", f"Question: {question}\n\nSources:\n\n{_draft_sources(passages)}"),
     ]
 
 
@@ -192,7 +216,7 @@ def recite(
         ),
         Message(
             "user",
-            f"Question: {question}\n\nSources:\n\n{_sources(passages)}\n\n"
+            f"Question: {question}\n\nSources:\n\n{_draft_sources(passages)}\n\n"
             f"Draft answer to rewrite with citations:\n\n{answer}",
         ),
     ]

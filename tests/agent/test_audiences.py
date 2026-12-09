@@ -190,3 +190,42 @@ def test_the_api_reply_schema_is_unchanged_by_audience() -> None:
     assert json.loads(AskRequest(question="Bail?").model_dump_json())["audience"] == "general"
     with pytest.raises(ValueError, match="audience"):
         AskRequest(question="Bail?", audience="judge")
+
+
+def _passage(n: int, chars: int) -> Passage:
+    return Passage(n, f"[A v. B, 2020 INSC 1, para {n}]", f"p{n} " + "x" * (chars - 3))
+
+
+def test_draft_sources_fit_the_budget_whole_paragraphs_first() -> None:
+    """Eight long paragraphs overflowed the model's context (#32): the draft gets whole
+    paragraphs by rank, the first that doesn't fit is cut, and labels keep their numbers."""
+    budget = prompts.DRAFT_SOURCE_CHARS
+    passages = [_passage(1, 6000), _passage(2, 6000), _passage(3, 12000), _passage(4, 500)]
+    for messages in (
+        prompts.draft("Q?", "general", passages),
+        prompts.recite("Q?", "general", passages, "A draft."),
+    ):
+        user = messages[1].content
+        assert "[S1]" in user
+        assert "[S2]" in user
+        assert "[S3]" in user
+        assert "[S4]" not in user  # nothing goes in after the cut
+        s3 = user.split("[S3] ")[1].split("\n", 1)[1].split("\n\n")[0]
+        assert s3.endswith(" ...")
+        assert len(s3) == budget - 12000 + len(" ...")
+        assert sum(len(p.text) for p in passages[:2]) + len(s3) <= budget + len(" ...")
+
+
+def test_draft_sources_under_budget_are_unchanged() -> None:
+    passages = [_passage(1, 800), _passage(2, 900)]
+    user = prompts.draft("Q?", "general", passages)[1].content
+    assert passages[0].text in user
+    assert passages[1].text in user
+    assert " ..." not in user
+
+
+def test_one_paragraph_longer_than_the_budget_is_cut_not_dropped() -> None:
+    user = prompts.draft("Q?", "general", [_passage(1, 60000)])[1].content
+    assert "[S1]" in user
+    assert user.endswith(" ...")
+    assert len(user) < prompts.DRAFT_SOURCE_CHARS + 500
