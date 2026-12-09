@@ -23,6 +23,7 @@ def core_provider(settings: Settings) -> LLMProvider:
                 settings.ollama_url,
                 settings.llm_timeout_s,
                 think=settings.ollama_think,
+                num_ctx=settings.ollama_num_ctx,
             )
         case "fake":
             return FakeProvider()

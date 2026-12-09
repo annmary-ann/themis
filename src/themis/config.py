@@ -181,8 +181,16 @@ class Settings(BaseSettings):
     )
     ollama_think: bool = Field(
         default=False,
-        description="Let reasoning models (qwen3, deepseek-r1) think before answering. Off is "
-        "much faster on a CPU and keeps replies to the requested JSON.",
+        description="Let reasoning models (deepseek-r1, hybrid qwen3) think before answering. "
+        "Off is much faster on a CPU and keeps replies to the requested JSON. Thinking-only "
+        "models (Ollama's qwen3:4b is Qwen3-4B-Thinking-2507) can't switch it off: their "
+        "reasoning then lands in the answer, so use an instruct build (qwen3:4b-instruct).",
+    )
+    ollama_num_ctx: int = Field(
+        default=8192,
+        ge=2048,
+        description="Context window in tokens for Ollama models. Ollama's default (4096) is "
+        "too small for a re-ask that carries the sources and a long draft.",
     )
     hosted_url: str = Field(
         default="",

@@ -35,11 +35,15 @@ class OllamaProvider:
         timeout_s: float = 120.0,
         client: httpx.Client | None = None,
         think: bool = False,
+        num_ctx: int = 8192,
     ) -> None:
         self.model = model
         # Reasoning models (qwen3, deepseek-r1, ...) think before answering unless told not
         # to: minutes more per call on a CPU. Models without the mode ignore "think": false.
         self.think = think
+        # Ollama's default window is 4096 tokens: a re-ask carries the sources and the
+        # whole draft, and a wordy draft overflowed it (HTTP 400). Set it explicitly.
+        self.num_ctx = num_ctx
         self._client = client or httpx.Client(base_url=base_url, timeout=timeout_s)
 
     def _body(self, messages: Sequence[Message], params: Params, stream: bool) -> dict[str, Any]:
@@ -48,7 +52,11 @@ class OllamaProvider:
             "messages": [asdict(m) for m in messages],
             "stream": stream,
             "think": self.think,
-            "options": {"temperature": params.temperature, "num_predict": params.max_tokens},
+            "options": {
+                "temperature": params.temperature,
+                "num_predict": params.max_tokens,
+                "num_ctx": self.num_ctx,
+            },
         }
         if params.schema is not None:
             body["format"] = params.schema
