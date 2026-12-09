@@ -18,7 +18,13 @@ class ProviderNotConfiguredError(LLMError):
 def core_provider(settings: Settings) -> LLMProvider:
     match settings.llm_provider:
         case "local":
-            return OllamaProvider(settings.llm_model, settings.ollama_url, settings.llm_timeout_s)
+            return OllamaProvider(
+                settings.llm_model,
+                settings.ollama_url,
+                settings.llm_timeout_s,
+                think=settings.ollama_think,
+                num_ctx=settings.ollama_num_ctx,
+            )
         case "fake":
             return FakeProvider()
         case "hosted":

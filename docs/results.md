@@ -303,6 +303,42 @@ u02 (snatching under the BNS, not in the corpus) was declined in all three. Sect
 
 **Running note:** 5 Dec 2026. Ollama updated itself to 0.40.21 during the first attempt at `sections-v1`. Those 10 error records were deleted and the run restarted from the beginning. `main-recheck` ran in a separate worktree of `main` at 7ccbac0.
 
+### Which local model (#32): `models-qwen25-3b`, `models-qwen3-4b`, `models-qwen3-4b-instruct-final`
+
+**Setup:** the same 10 questions for each model (stratified sample of answer set v1, seed 24: 9 answerable, 1 to decline), hybrid-rerank search, verifier `nli-deberta-v3-xsmall`, Ollama 0.40.21 on a laptop CPU, 6 to 9 Dec 2026. Every model is free and runs locally, so cost is $0 throughout. A hosted model hasn't been measured: the harness supports any OpenAI-compatible API (`THEMIS_LLM_PROVIDER=hosted`), but Themis uses only free services.
+
+| Same 10 questions | qwen2.5:3b | qwen3:4b (thinking) | qwen3:4b-instruct |
+|---|---|---|---|
+| Answerable questions answered | 6/9 | 1/9 | **8/9** |
+| Answerable questions wrongly declined | 3/9 | 7/9 | **1/9** |
+| Out-of-scope question declined | yes | yes | yes |
+| Key points covered: draft / final | 30% / **30%** | 21% / 8% | **48%** / 15% |
+| Citation precision vs gold (lower bound), final | 24% | 100% (one answer) | **44%** |
+| Citation precision, same judgment as gold, final | 69% | 100% (one answer) | 71% |
+| Citation recall vs gold, final | 38% | 12% | 38% |
+| Draft citations the verifier found supported | 27% | 3% | **38%** |
+| Drafted sentences removed per answer | 9.0 | 19.1 | **5.7** |
+| Citations to sources never given | 0 | 4 | 0 |
+| Drafts re-asked for citations | 5 | 4 | **0** |
+| Model calls / tokens per question | 6.7 / 8,838 | 4.4 / 6,607 | 5.3 / 6,009 |
+| Latency p50 / p95 | **276 s / 554 s** | 249 s / 1,373 s | 340 s / 788 s |
+| Model download (Q4_K_M) | **1.9 GB** | 2.5 GB | 2.5 GB |
+
+**qwen3:4b, the thinking model, didn't get a fair test, and the reason is worth knowing.** Ollama's `qwen3:4b` tag is Qwen3-4B-Thinking-2507, which always reasons first. `THEMIS_OLLAMA_THINK=false` can't switch that off; Ollama just stops returning the reasoning separately, so it lands in the answer. Drafts opened with "Okay, the user is asking about…", the verifier removed those sentences (19 per answer), and 7 of 9 answerable questions were declined. Called directly on a one-line question, it put its reasoning in the answer with thinking off (48 s), and gave a clean two-sentence answer with the reasoning in its own field with thinking on (39 s). The fair comparison is `qwen3:4b-instruct` (Qwen3-4B-Instruct-2507), which answers directly: 7 s on the same question.
+
+**Two failures along the way were Themis's, not the model's.**
+
+- *The context window.* Themis never set one, so Ollama used 4,096 tokens. Three qwen3:4b-instruct questions failed with HTTP 400, at 4,546 to 4,765 tokens. `THEMIS_OLLAMA_NUM_CTX` now sets it, default 8192, and k11 and k24 then answered.
+- *Uncapped sources.* t24 still failed, at 10,502 tokens. The grader reads 700 characters of each paragraph, but the draft and the re-ask carried all 8 sources in full, and after #51 a paragraph can still run to 10,000 words (the longest in the corpus is 59,838 characters). So no window is safe. Draft sources now have a 20,000-character budget (about 5k tokens). Whole paragraphs go in by rank, the first that doesn't fit is cut to the room left, labels keep their numbers, and the verifier still checks the full paragraph. t24 then answered.
+
+Ollama's log shows every qwen2.5:3b request was under 4,096 tokens, so neither change affects its numbers. qwen3's grader keeps different, longer paragraphs. In `models-qwen3-4b-instruct-final`, 7 questions come from the first run (default window, before both fixes), k11 and k24 from a re-run with the 8192 window, and t24 from a re-run with the budget too.
+
+**What the numbers say.** qwen3:4b-instruct answers more (8/9 against 6/9). It cites better first time (no re-asks, 38% of draft citations supported against 27%). It loses fewer sentences to the verifier, and cites the gold paragraphs more precisely. But its *final* answers cover half the key points of qwen2.5's (15% against 30%), even though its drafts cover more (48%). The verifier removes the sentences that carry them. qwen2.5's key points survive verification intact (30% / 30%). Why this happens isn't measured yet. One possibility: qwen3 paraphrases the holding where qwen2.5 stays close to the paragraph's words, and a small NLI model passes close wording more readily. Each qwen3 call is also slower on a CPU (p50 340 s against 276 s), and the model is larger (2.5 GB against 1.9 GB; loaded with a 4,096-token window, Ollama reported 3.2 GB for it).
+
+**Decision:** qwen2.5:3b stays the default. For a reader, the final answer is what counts, and qwen2.5's carry twice the key points. It is faster and lighter, which matters on the free 2-vCPU Space. qwen3:4b-instruct is a supported alternative (`THEMIS_LLM_MODEL=qwen3:4b-instruct`). Thinking-only models are not supported. Ten questions is a small sample: one question moves "answered" by 11 points. So this settles the default, not which model is better in general.
+
+**Reproduce:** `THEMIS_LLM_MODEL=<model> uv run poe eval-answers run --sample 10 --seed 24 --run-id <id>`, with `THEMIS_OLLAMA_THINK=false`.
+
 ### Earlier partial runs (24 Nov 2026)
 
 A 3-question smoke run and a first 20-question run (stopped after 7 when the laptop ran out of memory) found the problems #65 fixed. The model cited one paragraph per group of sentences, so correct drafts were declined (s04) or lost key points (k13), and the 3B scope check sometimes wrongly called answerable questions out of scope. They aren't comparable to the baseline: older code, and too few questions.
