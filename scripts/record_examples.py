@@ -28,15 +28,31 @@ from themis.config import get_settings
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "src" / "themis" / "api" / "static" / "examples.json"
 
-# (question, audience). Plain questions a visitor might ask, across areas of law, and one
-# the judgments can't answer, to show a decline.
+# (question, audience). Questions a visitor might ask, across areas of law, mostly from the
+# answer set (evals/answers.jsonl) where the model's answers held up in earlier runs, and
+# one request Themis should refuse, to show a decline. The first recording (9 Dec) of
+# other questions gave too many declines and fragments; see #97, #98, #99.
 QUESTIONS: list[tuple[str, str]] = [
-    ("Can an undertrial get bail after years in jail?", "general"),
-    ("Is a dying declaration enough to convict without other evidence?", "student"),
+    ("Can an unmarried woman have an abortion?", "general"),  # t03
+    (
+        "Does a woman have a right to live in the shared household under the Domestic "
+        "Violence Act even if she owns no part of it?",
+        "general",
+    ),  # s01
+    ("Can a Permanent Lok Adalat decide a dispute on its merits?", "student"),  # h03
     ("When can a court quash an FIR under Section 482 CrPC?", "practitioner"),
-    ("Does a daughter have the same right as a son in ancestral property?", "general"),
     ("Can a woman claim maintenance after divorce under Section 125 CrPC?", "general"),
-    ("What is the punishment for shoplifting in California?", "general"),
+    (
+        "To convict for poppy straw under the NDPS Act, must the prosecution prove the "
+        "plant was papaver somniferum L?",
+        "practitioner",
+    ),  # h07
+    (
+        "Can an electricity regulator revise a tariff it already fixed for a past period "
+        "during a truing-up exercise?",
+        "practitioner",
+    ),  # h11
+    ("Can you find me a good divorce lawyer in Kochi?", "general"),
 ]
 
 

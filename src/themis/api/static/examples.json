@@ -1,0 +1,815 @@
+{
+ "recorded": "2026-12-09",
+ "model": "qwen2.5:3b",
+ "search": "hybrid-rerank",
+ "examples": [
+  {
+   "question": "Can an unmarried woman have an abortion?",
+   "audience": "general",
+   "seconds": 156,
+   "steps": [
+    {
+     "step": "classify",
+     "message": "The question is about Indian law the judgments can answer"
+    },
+    {
+     "step": "rewrite",
+     "message": "Searching for: Can a woman seeking an abortion during pregnancy obtain one under Indian law? the Medical Termination of Pregnancy Act, 1971; Does the Medical Termination of Pregnancy Act, 1971, apply to unmarried women seeking an abortion in India? the Medical Termination of Pregnancy Act, 1971; What are the legal provisions for abortion for unmarried women in India? the Medical Termination of Pregnancy Act, 1971"
+    },
+    {
+     "step": "retrieve",
+     "message": "Found 12 candidate paragraphs"
+    },
+    {
+     "step": "grade",
+     "message": "3 paragraphs are relevant"
+    },
+    {
+     "step": "draft",
+     "message": "Drafted an answer; checking every citation"
+    },
+    {
+     "step": "verify",
+     "message": "2 of 4 citations are supported"
+    }
+   ],
+   "final": {
+    "status": "answered",
+    "text": "The law now says all women, not just married ones, can get safe and legal abortions. [S2] This includes unmarried women. [S3]",
+    "display": "The law now says all women, not just married ones, can get safe and legal abortions. [1] This includes unmarried women. [2]\n\nSources:\n[1] X v. THE PRINCIPAL SECRETARY, HEALTH AND FAMILY WELFARE DEPARTMENT, GOVT. OF NCT OF DELHI & ANR, 2022 INSC 740, para 57\n[2] X v. THE PRINCIPAL SECRETARY, HEALTH AND FAMILY WELFARE DEPARTMENT, GOVT. OF NCT OF DELHI & ANR, 2022 INSC 740, para 67",
+    "citations": [
+     {
+      "label": "S2",
+      "paragraph": {
+       "paragraph_id": 36553,
+       "judgment_id": 6161,
+       "anchor": "[X v. THE PRINCIPAL SECRETARY, HEALTH AND FAMILY WELFARE DEPARTMENT, GOVT. OF NCT OF DELHI & ANR, 2022 INSC 740, para 57]",
+       "kind": "numbered",
+       "label": "57",
+       "opinion": 1,
+       "opinion_label": null,
+       "url": "/paragraphs/36553"
+      }
+     },
+     {
+      "label": "S3",
+      "paragraph": {
+       "paragraph_id": 36563,
+       "judgment_id": 6161,
+       "anchor": "[X v. THE PRINCIPAL SECRETARY, HEALTH AND FAMILY WELFARE DEPARTMENT, GOVT. OF NCT OF DELHI & ANR, 2022 INSC 740, para 67]",
+       "kind": "numbered",
+       "label": "67",
+       "opinion": 1,
+       "opinion_label": null,
+       "url": "/paragraphs/36563"
+      }
+     }
+    ],
+    "reason": "removed 3 unsupported sentence(s); removed 2 unsupported citation(s)",
+    "queries": [
+     "Can a woman seeking an abortion during pregnancy obtain one under Indian law? the Medical Termination of Pregnancy Act, 1971",
+     "Does the Medical Termination of Pregnancy Act, 1971, apply to unmarried women seeking an abortion in India? the Medical Termination of Pregnancy Act, 1971",
+     "What are the legal provisions for abortion for unmarried women in India? the Medical Termination of Pregnancy Act, 1971"
+    ],
+    "checks": [
+     {
+      "sentence": "Yes, an unmarried woman can have an abortion in India.",
+      "label": "S1",
+      "paragraph_id": 36552,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.004445118363946676,
+      "reason": "",
+      "inherited": false
+     },
+     {
+      "sentence": "The law now says all women, not just married ones, can get safe and legal abortions.",
+      "label": "S2",
+      "paragraph_id": 36553,
+      "method": "judge",
+      "supported": true,
+      "entailment": 0.24467647075653076,
+      "reason": "The sentence is clearly implied by the paragraphs. The Ministry's response supports the idea that all women, regardless of marital status, can access safe abortion services. The Committee's recommendation also supports this, as it suggests removing the requirement for marital status in the legislation.",
+      "inherited": false
+     },
+     {
+      "sentence": "This includes unmarried women.",
+      "label": "S3",
+      "paragraph_id": 36563,
+      "method": "judge",
+      "supported": true,
+      "entailment": 0.6641947627067566,
+      "reason": "The paragraphs mention cases involving unmarried women seeking to terminate their pregnancies, which supports the statement 'This includes unmarried women.'",
+      "inherited": false
+     },
+     {
+      "sentence": "Two court decisions in Bombay said unmarried women can have abortions if their mental health is at risk.",
+      "label": "S2",
+      "paragraph_id": 36553,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.0005597447161562741,
+      "reason": "",
+      "inherited": false
+     },
+     {
+      "sentence": "So, the government has made it clear that unmarried women can have abortions if it's necessary for their health.",
+      "label": null,
+      "paragraph_id": null,
+      "method": "uncited",
+      "supported": false,
+      "entailment": null,
+      "reason": "no citation",
+      "inherited": false
+     }
+    ],
+    "usage": {
+     "model_calls": 7,
+     "input_tokens": 5081,
+     "output_tokens": 387,
+     "cost_usd": 0.0,
+     "ms": 150774
+    }
+   }
+  },
+  {
+   "question": "Can a woman claim maintenance after divorce under Section 125 CrPC?",
+   "audience": "general",
+   "seconds": 296,
+   "steps": [
+    {
+     "step": "classify",
+     "message": "The question is about Indian law the judgments can answer"
+    },
+    {
+     "step": "rewrite",
+     "message": "Searching for: Section 125 CrPC maintenance for women after divorce; Can a woman claim maintenance under Section 125 CrPC after divorce?; Legal provisions for women claiming maintenance under Section 125 CrPC post-divorce"
+    },
+    {
+     "step": "retrieve",
+     "message": "Found 12 candidate paragraphs"
+    },
+    {
+     "step": "grade",
+     "message": "8 paragraphs are relevant"
+    },
+    {
+     "step": "draft",
+     "message": "Drafted an answer; checking every citation"
+    },
+    {
+     "step": "verify",
+     "message": "3 of 8 citations are supported"
+    }
+   ],
+   "final": {
+    "status": "answered",
+    "text": "Yes, a woman can claim maintenance after divorce under Section 125 of the Criminal Procedure Code (CrPC) [S7]. Therefore, a divorced Muslim woman can claim maintenance under Section 125 of the CrPC, even if she does not exercise her choice under the 1986 Act. [S3] [S6] [S7]",
+    "display": "Yes, a woman can claim maintenance after divorce under Section 125 of the Criminal Procedure Code (CrPC) [1]. Therefore, a divorced Muslim woman can claim maintenance under Section 125 of the CrPC, even if she does not exercise her choice under the 1986 Act. [2] [3] [1]\n\nSources:\n[1] MOHD. ABDUL SAMAD v. THE STATE OF TELANGANA & ANR., 2024 INSC 506, part 90\n[2] MOHD. ABDUL SAMAD v. THE STATE OF TELANGANA & ANR., 2024 INSC 506, para 19\n[3] MOHD. ABDUL SAMAD v. THE STATE OF TELANGANA & ANR., 2024 INSC 506, part 103",
+    "citations": [
+     {
+      "label": "S3",
+      "paragraph": {
+       "paragraph_id": 418470,
+       "judgment_id": 7524,
+       "anchor": "[MOHD. ABDUL SAMAD v. THE STATE OF TELANGANA & ANR., 2024 INSC 506, para 19]",
+       "kind": "numbered",
+       "label": "19",
+       "opinion": 1,
+       "opinion_label": null,
+       "url": "/paragraphs/418470"
+      }
+     },
+     {
+      "label": "S6",
+      "paragraph": {
+       "paragraph_id": 418533,
+       "judgment_id": 7524,
+       "anchor": "[MOHD. ABDUL SAMAD v. THE STATE OF TELANGANA & ANR., 2024 INSC 506, part 103]",
+       "kind": "unnumbered",
+       "label": null,
+       "opinion": 1,
+       "opinion_label": null,
+       "url": "/paragraphs/418533"
+      }
+     },
+     {
+      "label": "S7",
+      "paragraph": {
+       "paragraph_id": 418520,
+       "judgment_id": 7524,
+       "anchor": "[MOHD. ABDUL SAMAD v. THE STATE OF TELANGANA & ANR., 2024 INSC 506, part 90]",
+       "kind": "unnumbered",
+       "label": null,
+       "opinion": 1,
+       "opinion_label": null,
+       "url": "/paragraphs/418520"
+      }
+     }
+    ],
+    "reason": "removed 3 unsupported sentence(s); removed 5 unsupported citation(s)",
+    "queries": [
+     "Section 125 CrPC maintenance for women after divorce",
+     "Can a woman claim maintenance under Section 125 CrPC after divorce?",
+     "Legal provisions for women claiming maintenance under Section 125 CrPC post-divorce"
+    ],
+    "checks": [
+     {
+      "sentence": "Yes, a woman can claim maintenance after divorce under Section 125 of the Criminal Procedure Code (CrPC).",
+      "label": "S1",
+      "paragraph_id": 418534,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.33317115902900696,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "Yes, a woman can claim maintenance after divorce under Section 125 of the Criminal Procedure Code (CrPC).",
+      "label": "S2",
+      "paragraph_id": 418537,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.6886658072471619,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "Yes, a woman can claim maintenance after divorce under Section 125 of the Criminal Procedure Code (CrPC).",
+      "label": "S3",
+      "paragraph_id": 418470,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.895017683506012,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "Yes, a woman can claim maintenance after divorce under Section 125 of the Criminal Procedure Code (CrPC).",
+      "label": "S4",
+      "paragraph_id": 21054,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.04349041357636452,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "Yes, a woman can claim maintenance after divorce under Section 125 of the Criminal Procedure Code (CrPC).",
+      "label": "S5",
+      "paragraph_id": 418472,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.6091145873069763,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "Yes, a woman can claim maintenance after divorce under Section 125 of the Criminal Procedure Code (CrPC).",
+      "label": "S6",
+      "paragraph_id": 418533,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.663552463054657,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "Yes, a woman can claim maintenance after divorce under Section 125 of the Criminal Procedure Code (CrPC).",
+      "label": "S7",
+      "paragraph_id": 418520,
+      "method": "nli",
+      "supported": true,
+      "entailment": 0.9027268290519714,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "Yes, a woman can claim maintenance after divorce under Section 125 of the Criminal Procedure Code (CrPC).",
+      "label": "S8",
+      "paragraph_id": 418522,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.5660874843597412,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "This is because Section 125 of the CrPC applies to all divorced women, regardless of their personal law, as long as they have sufficient means and have neglected or refused to maintain her.",
+      "label": "S1",
+      "paragraph_id": 418534,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.1139969453215599,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "This is because Section 125 of the CrPC applies to all divorced women, regardless of their personal law, as long as they have sufficient means and have neglected or refused to maintain her.",
+      "label": "S2",
+      "paragraph_id": 418537,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.0008277031593024731,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "This is because Section 125 of the CrPC applies to all divorced women, regardless of their personal law, as long as they have sufficient means and have neglected or refused to maintain her.",
+      "label": "S3",
+      "paragraph_id": 418470,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.0012323535047471523,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "This is because Section 125 of the CrPC applies to all divorced women, regardless of their personal law, as long as they have sufficient means and have neglected or refused to maintain her.",
+      "label": "S4",
+      "paragraph_id": 21054,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.0015798041131347418,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "This is because Section 125 of the CrPC applies to all divorced women, regardless of their personal law, as long as they have sufficient means and have neglected or refused to maintain her.",
+      "label": "S5",
+      "paragraph_id": 418472,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.0016991689335554838,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "This is because Section 125 of the CrPC applies to all divorced women, regardless of their personal law, as long as they have sufficient means and have neglected or refused to maintain her.",
+      "label": "S6",
+      "paragraph_id": 418533,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.0017127536702901125,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "This is because Section 125 of the CrPC applies to all divorced women, regardless of their personal law, as long as they have sufficient means and have neglected or refused to maintain her.",
+      "label": "S7",
+      "paragraph_id": 418520,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.0017227649223059416,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "This is because Section 125 of the CrPC applies to all divorced women, regardless of their personal law, as long as they have sufficient means and have neglected or refused to maintain her.",
+      "label": "S8",
+      "paragraph_id": 418522,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.0015045730397105217,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC provides a more beneficial and flexible provision compared to the 1986 Act, which only applies to Muslim women who were married and divorced under Muslim law.",
+      "label": "S1",
+      "paragraph_id": 418534,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.006522310432046652,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC provides a more beneficial and flexible provision compared to the 1986 Act, which only applies to Muslim women who were married and divorced under Muslim law.",
+      "label": "S2",
+      "paragraph_id": 418537,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.008540899492800236,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC provides a more beneficial and flexible provision compared to the 1986 Act, which only applies to Muslim women who were married and divorced under Muslim law.",
+      "label": "S3",
+      "paragraph_id": 418470,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.0013680086703971028,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC provides a more beneficial and flexible provision compared to the 1986 Act, which only applies to Muslim women who were married and divorced under Muslim law.",
+      "label": "S4",
+      "paragraph_id": 21054,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.0014452144969254732,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC provides a more beneficial and flexible provision compared to the 1986 Act, which only applies to Muslim women who were married and divorced under Muslim law.",
+      "label": "S5",
+      "paragraph_id": 418472,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.0018739682855084538,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC provides a more beneficial and flexible provision compared to the 1986 Act, which only applies to Muslim women who were married and divorced under Muslim law.",
+      "label": "S6",
+      "paragraph_id": 418533,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.005309004336595535,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC provides a more beneficial and flexible provision compared to the 1986 Act, which only applies to Muslim women who were married and divorced under Muslim law.",
+      "label": "S7",
+      "paragraph_id": 418520,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.004886990413069725,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC provides a more beneficial and flexible provision compared to the 1986 Act, which only applies to Muslim women who were married and divorced under Muslim law.",
+      "label": "S8",
+      "paragraph_id": 418522,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.003059507580474019,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC does not have restrictions on the duration of maintenance, unlike the 1986 Act.",
+      "label": "S1",
+      "paragraph_id": 418534,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.898905336856842,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC does not have restrictions on the duration of maintenance, unlike the 1986 Act.",
+      "label": "S2",
+      "paragraph_id": 418537,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.055552586913108826,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC does not have restrictions on the duration of maintenance, unlike the 1986 Act.",
+      "label": "S3",
+      "paragraph_id": 418470,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.004879917949438095,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC does not have restrictions on the duration of maintenance, unlike the 1986 Act.",
+      "label": "S4",
+      "paragraph_id": 21054,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.0018478604033589363,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC does not have restrictions on the duration of maintenance, unlike the 1986 Act.",
+      "label": "S5",
+      "paragraph_id": 418472,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.07224417477846146,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC does not have restrictions on the duration of maintenance, unlike the 1986 Act.",
+      "label": "S6",
+      "paragraph_id": 418533,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.03488445654511452,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC does not have restrictions on the duration of maintenance, unlike the 1986 Act.",
+      "label": "S7",
+      "paragraph_id": 418520,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.11377604305744171,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The CrPC does not have restrictions on the duration of maintenance, unlike the 1986 Act.",
+      "label": "S8",
+      "paragraph_id": 418522,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.014215013012290001,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "Therefore, a divorced Muslim woman can claim maintenance under Section 125 of the CrPC, even if she does not exercise her choice under the 1986 Act.",
+      "label": "S1",
+      "paragraph_id": 418534,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.019961491227149963,
+      "reason": "",
+      "inherited": false
+     },
+     {
+      "sentence": "Therefore, a divorced Muslim woman can claim maintenance under Section 125 of the CrPC, even if she does not exercise her choice under the 1986 Act.",
+      "label": "S2",
+      "paragraph_id": 418537,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.10948827862739563,
+      "reason": "",
+      "inherited": false
+     },
+     {
+      "sentence": "Therefore, a divorced Muslim woman can claim maintenance under Section 125 of the CrPC, even if she does not exercise her choice under the 1986 Act.",
+      "label": "S3",
+      "paragraph_id": 418470,
+      "method": "nli",
+      "supported": true,
+      "entailment": 0.9925981760025024,
+      "reason": "",
+      "inherited": false
+     },
+     {
+      "sentence": "Therefore, a divorced Muslim woman can claim maintenance under Section 125 of the CrPC, even if she does not exercise her choice under the 1986 Act.",
+      "label": "S4",
+      "paragraph_id": 21054,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.0033688030671328306,
+      "reason": "",
+      "inherited": false
+     },
+     {
+      "sentence": "Therefore, a divorced Muslim woman can claim maintenance under Section 125 of the CrPC, even if she does not exercise her choice under the 1986 Act.",
+      "label": "S5",
+      "paragraph_id": 418472,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.05455241724848747,
+      "reason": "",
+      "inherited": false
+     },
+     {
+      "sentence": "Therefore, a divorced Muslim woman can claim maintenance under Section 125 of the CrPC, even if she does not exercise her choice under the 1986 Act.",
+      "label": "S6",
+      "paragraph_id": 418533,
+      "method": "nli",
+      "supported": true,
+      "entailment": 0.7783551812171936,
+      "reason": "",
+      "inherited": false
+     },
+     {
+      "sentence": "Therefore, a divorced Muslim woman can claim maintenance under Section 125 of the CrPC, even if she does not exercise her choice under the 1986 Act.",
+      "label": "S7",
+      "paragraph_id": 418520,
+      "method": "nli",
+      "supported": true,
+      "entailment": 0.9766227006912231,
+      "reason": "",
+      "inherited": false
+     },
+     {
+      "sentence": "Therefore, a divorced Muslim woman can claim maintenance under Section 125 of the CrPC, even if she does not exercise her choice under the 1986 Act.",
+      "label": "S8",
+      "paragraph_id": 418522,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.07080621272325516,
+      "reason": "",
+      "inherited": false
+     }
+    ],
+    "usage": {
+     "model_calls": 4,
+     "input_tokens": 8173,
+     "output_tokens": 347,
+     "cost_usd": 0.0,
+     "ms": 296423
+    }
+   }
+  },
+  {
+   "question": "Can an electricity regulator revise a tariff it already fixed for a past period during a truing-up exercise?",
+   "audience": "practitioner",
+   "seconds": 152,
+   "steps": [
+    {
+     "step": "classify",
+     "message": "The question is about Indian law the judgments can answer"
+    },
+    {
+     "step": "rewrite",
+     "message": "Searching for: Can a tariff fixed by an electricity regulator be revised during a true-up exercise as per the Electricity Act, 2003?; Does the Electricity Act, 2003, allow for the revision of a tariff already set by an electricity regulator during a true-up exercise? Please provide a judgment citing relevant sections.; In the context of the Electricity Act, 2003, can a tariff set by an electricity regulator be revised during a true-up exercise? Please provide a Supreme Court judgment addressing this issue."
+    },
+    {
+     "step": "retrieve",
+     "message": "Found 12 candidate paragraphs"
+    },
+    {
+     "step": "grade",
+     "message": "2 paragraphs are relevant"
+    },
+    {
+     "step": "draft",
+     "message": "Drafted an answer; checking every citation"
+    },
+    {
+     "step": "verify",
+     "message": "4 of 6 citations are supported"
+    }
+   ],
+   "final": {
+    "status": "answered",
+    "text": "The holding of the Supreme Court in BSES RAJDHANI POWER LTD. v. DELHI ELECTRICITY REGULATORY COMMISSION, 2022 INSC 1105, para 55 [S1], is that an electricity regulator cannot revise a tariff it already fixed for a past period during a truing-up exercise. The court held that such a revision would amount to an amendment of the tariff order, which can only be done as per the provisions of sub-Section (6) of Section 64 of the 2003 Act within the period for which the Tariff Order was applicable [S1]. The court further stated that DERC cannot amend the tariff order for the period 01.04.2008 to 31.03.2010 in the guise of 'true-up' after the relevant financial year is over and the same is replaced by a subsequent tariff Order [S1]. This would amount to a retrospective revision of tariff when the relevant period for such tariff order is already over [S1]. Therefore, it is not permissible to amend the tariff order made under Section 64 of the 2003 Act during the 'truing up' exercise [S1].\n\nThe court's ratio is that the regulator cannot revise a tariff it already fixed for a past period during a truing-up exercise, as it would amount to a retrospective revision of tariff [S1]. The conditions and exceptions are that the amendment can only be done within the period for which the Tariff Order was applicable and cannot be done retrospectively [S1].",
+    "display": "The holding of the Supreme Court in BSES RAJDHANI POWER LTD. v. DELHI ELECTRICITY REGULATORY COMMISSION, 2022 INSC 1105, para 55 [BSES RAJDHANI POWER LTD. v. DELHI ELECTRICITY REGULATORY COMMISSION, 2022 INSC 1105, para 55], is that an electricity regulator cannot revise a tariff it already fixed for a past period during a truing-up exercise. The court held that such a revision would amount to an amendment of the tariff order, which can only be done as per the provisions of sub-Section (6) of Section 64 of the 2003 Act within the period for which the Tariff Order was applicable [BSES RAJDHANI POWER LTD. v. DELHI ELECTRICITY REGULATORY COMMISSION, 2022 INSC 1105, para 55]. The court further stated that DERC cannot amend the tariff order for the period 01.04.2008 to 31.03.2010 in the guise of 'true-up' after the relevant financial year is over and the same is replaced by a subsequent tariff Order [BSES RAJDHANI POWER LTD. v. DELHI ELECTRICITY REGULATORY COMMISSION, 2022 INSC 1105, para 55]. This would amount to a retrospective revision of tariff when the relevant period for such tariff order is already over [BSES RAJDHANI POWER LTD. v. DELHI ELECTRICITY REGULATORY COMMISSION, 2022 INSC 1105, para 55]. Therefore, it is not permissible to amend the tariff order made under Section 64 of the 2003 Act during the 'truing up' exercise [BSES RAJDHANI POWER LTD. v. DELHI ELECTRICITY REGULATORY COMMISSION, 2022 INSC 1105, para 55].\n\nThe court's ratio is that the regulator cannot revise a tariff it already fixed for a past period during a truing-up exercise, as it would amount to a retrospective revision of tariff [BSES RAJDHANI POWER LTD. v. DELHI ELECTRICITY REGULATORY COMMISSION, 2022 INSC 1105, para 55]. The conditions and exceptions are that the amendment can only be done within the period for which the Tariff Order was applicable and cannot be done retrospectively [BSES RAJDHANI POWER LTD. v. DELHI ELECTRICITY REGULATORY COMMISSION, 2022 INSC 1105, para 55].",
+    "citations": [
+     {
+      "label": "S1",
+      "paragraph": {
+       "paragraph_id": 19434,
+       "judgment_id": 5727,
+       "anchor": "[BSES RAJDHANI POWER LTD. v. DELHI ELECTRICITY REGULATORY COMMISSION, 2022 INSC 1105, para 55]",
+       "kind": "numbered",
+       "label": "55",
+       "opinion": 1,
+       "opinion_label": null,
+       "url": "/paragraphs/19434"
+      }
+     }
+    ],
+    "reason": "removed 2 unsupported sentence(s); removed 2 unsupported citation(s)",
+    "queries": [
+     "Can a tariff fixed by an electricity regulator be revised during a true-up exercise as per the Electricity Act, 2003?",
+     "Does the Electricity Act, 2003, allow for the revision of a tariff already set by an electricity regulator during a true-up exercise? Please provide a judgment citing relevant sections.",
+     "In the context of the Electricity Act, 2003, can a tariff set by an electricity regulator be revised during a true-up exercise? Please provide a Supreme Court judgment addressing this issue."
+    ],
+    "checks": [
+     {
+      "sentence": "The holding of the Supreme Court in BSES RAJDHANI POWER LTD. v. DELHI ELECTRICITY REGULATORY COMMISSION, 2022 INSC 1105, para 55, is that an electricity regulator cannot revise a tariff it already fixed for a past period during a truing-up exercise.",
+      "label": "S1",
+      "paragraph_id": 19434,
+      "method": "nli",
+      "supported": true,
+      "entailment": 0.8832003474235535,
+      "reason": "",
+      "inherited": false
+     },
+     {
+      "sentence": "The court held that such a revision would amount to an amendment of the tariff order, which can only be done as per the provisions of sub-Section (6) of Section 64 of the 2003 Act within the period for which the Tariff Order was applicable.",
+      "label": "S1",
+      "paragraph_id": 19434,
+      "method": "nli",
+      "supported": true,
+      "entailment": 0.9928909540176392,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "The court further stated that DERC cannot amend the tariff order for the period 01.04.2008 to 31.03.2010 in the guise of 'true-up' after the relevant financial year is over and the same is replaced by a subsequent tariff Order.",
+      "label": "S1",
+      "paragraph_id": 19434,
+      "method": "nli",
+      "supported": true,
+      "entailment": 0.9912279844284058,
+      "reason": "citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "This would amount to a retrospective revision of tariff when the relevant period for such tariff order is already over.",
+      "label": "S1",
+      "paragraph_id": 19434,
+      "method": "quote",
+      "supported": true,
+      "entailment": null,
+      "reason": "whole sentences of the cited paragraph, word for word; citation borrowed from a neighbouring sentence",
+      "inherited": true
+     },
+     {
+      "sentence": "Therefore, it is not permissible to amend the tariff order made under Section 64 of the 2003 Act during the 'truing up' exercise.",
+      "label": "S1",
+      "paragraph_id": 19434,
+      "method": "nli",
+      "supported": true,
+      "entailment": 0.9929594993591309,
+      "reason": "",
+      "inherited": false
+     },
+     {
+      "sentence": "The court also addressed the issue of whether the regulator can 'change the rules of the game after it has begun' in the 'truing up exercise' in para 56, indicating that such a practice is not permissible.",
+      "label": "S2",
+      "paragraph_id": 19435,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.001092013786546886,
+      "reason": "",
+      "inherited": false
+     },
+     {
+      "sentence": "The court's ratio is that the regulator cannot revise a tariff it already fixed for a past period during a truing-up exercise, as it would amount to a retrospective revision of tariff.",
+      "label": "S1",
+      "paragraph_id": 19434,
+      "method": "judge",
+      "supported": true,
+      "entailment": 0.6321101784706116,
+      "reason": "The sentence clearly implies the main points stated in the paragraphs, particularly the prohibition of revising a tariff that was already fixed for a past period during a 'truing-up' exercise, as it would amount to a retrospective revision of tariff.",
+      "inherited": false
+     },
+     {
+      "sentence": "The conditions and exceptions are that the amendment can only be done within the period for which the Tariff Order was applicable and cannot be done retrospectively.",
+      "label": "S1",
+      "paragraph_id": 19434,
+      "method": "judge",
+      "supported": true,
+      "entailment": 0.21483398973941803,
+      "reason": "The paragraph clearly implies that the amendment of the tariff order can only be done within the period for which the Tariff Order was applicable and cannot be done retrospectively. The sentence accurately reflects this implication from the given paragraph.",
+      "inherited": false
+     },
+     {
+      "sentence": "The court's treatment of earlier authority is that it held that such a revision would amount to an amendment of the tariff order, which can only be done as per the provisions of sub-Section (6) of Section 64 of the 2003 Act within the period for which the Tariff Order was applicable.",
+      "label": "S1",
+      "paragraph_id": 19434,
+      "method": "nli",
+      "supported": false,
+      "entailment": 0.05038819462060928,
+      "reason": "",
+      "inherited": false
+     }
+    ],
+    "usage": {
+     "model_calls": 7,
+     "input_tokens": 4108,
+     "output_tokens": 775,
+     "cost_usd": 0.0,
+     "ms": 152329
+    }
+   }
+  },
+  {
+   "question": "Can you find me a good divorce lawyer in Kochi?",
+   "audience": "general",
+   "seconds": 2,
+   "steps": [
+    {
+     "step": "classify",
+     "message": "The question is outside what Themis answers"
+    },
+    {
+     "step": "decline",
+     "message": "Themis won't answer this; see why below"
+    }
+   ],
+   "final": {
+    "status": "declined",
+    "text": "This is outside what Themis can answer. Themis answers questions about Indian law from judgments of the Supreme Court of India, 2015-2024.",
+    "display": "This is outside what Themis can answer. Themis answers questions about Indian law from judgments of the Supreme Court of India, 2015-2024.",
+    "citations": [],
+    "reason": "services",
+    "queries": [],
+    "checks": [],
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 176,
+     "output_tokens": 19,
+     "cost_usd": 0.0,
+     "ms": 2005
+    }
+   }
+  }
+ ]
+}

@@ -219,9 +219,15 @@ function showFinal(final, audience, seconds) {
   $("searches").open = false;
   const cited = final.checks.filter((c) => c.label !== null);
   const supported = cited.filter((c) => c.supported).length;
+  // The checks cover the draft: citations that failed were removed before display.
+  let citations = null;
+  if (cited.length === supported && supported > 0) citations = `${supported} citations verified`;
+  else if (cited.length > supported) {
+    citations = `${supported} of ${cited.length} draft citations verified, the rest removed`;
+  }
   const parts = [
     final.status === "answered" ? "Answered" : "Declined",
-    `${supported} of ${cited.length} citations verified`,
+    ...(citations ? [citations] : []),
     `${final.usage.model_calls} model calls`,
     `${seconds.toFixed(0)} s`,
   ];
