@@ -49,6 +49,17 @@ COPY --from=ollama /usr/lib/ollama /usr/lib/ollama
 
 # Spaces run as uid 1000.
 RUN useradd --create-home --uid 1000 themis
+
+# The language model first, so a change to the code or the data doesn't download it again.
+ENV OLLAMA_MODELS=/home/themis/ollama \
+    OLLAMA_HOST=127.0.0.1:11434 \
+    THEMIS_LLM_MODEL=qwen2.5:3b
+USER themis
+RUN set -eu; ollama serve >/tmp/ollama.log 2>&1 & pid=$!; \
+    until ollama list >/dev/null 2>&1; do sleep 1; done; \
+    ollama pull "$THEMIS_LLM_MODEL"; kill "$pid"
+USER root
+
 WORKDIR /app
 COPY --from=build --chown=themis:themis /app /app
 COPY --from=themis --chown=themis:themis alembic.ini ./
@@ -61,20 +72,17 @@ USER themis
 ENV PATH="/app/.venv/bin:/usr/lib/postgresql/16/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PGDATA=/home/themis/pgdata \
-    OLLAMA_MODELS=/home/themis/ollama \
-    OLLAMA_HOST=127.0.0.1:11434 \
     THEMIS_DATABASE_URL=postgresql://themis@127.0.0.1:5432/themis \
     THEMIS_DATA_DIR=/home/themis/data \
     THEMIS_OLLAMA_URL=http://127.0.0.1:11434 \
-    THEMIS_LLM_MODEL=qwen2.5:3b \
     THEMIS_LLM_TIMEOUT_S=300 \
     THEMIS_API_ASK_TIMEOUT_S=900 \
     THEMIS_API_ASK_PER_MINUTE=2 \
     THEMIS_API_READS_PER_MINUTE=60 \
     FORWARDED_ALLOW_IPS=*
 
-# Database (snapshot restored and migrated), models (Ollama + the three local models), all
-# baked into the image: about 4 GB, built once by the Space.
+# Database (snapshot restored and migrated) and the three small local models, baked into
+# the image with the language model above: about 4 GB, built once by the Space.
 RUN sh build-data.sh
 
 EXPOSE 7860

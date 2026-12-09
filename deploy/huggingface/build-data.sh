@@ -1,5 +1,6 @@
 #!/bin/sh
-# Build-time data for the Space image: database from the release snapshot, and every model.
+# Build-time data for the Space image: the database from the release snapshot, and the
+# embedding, reranking and NLI models. The Dockerfile pulls the language model before this.
 set -eu
 url=$(sed -n 's/.*THEMIS_SNAPSHOT_URL:-\(http[^}]*\)}.*/\1/p' compose.yaml)
 sha=$(sed -n 's/.*THEMIS_SNAPSHOT_SHA256:-\([0-9a-f]*\)}.*/\1/p' compose.yaml)
@@ -46,8 +47,3 @@ build_verifier(settings)
 print("models cached")
 PY
 pg_ctl -w stop
-
-ollama serve >/tmp/ollama.log 2>&1 &
-until ollama list >/dev/null 2>&1; do sleep 1; done
-ollama pull "$THEMIS_LLM_MODEL"
-kill %1
