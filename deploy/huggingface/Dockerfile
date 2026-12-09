@@ -27,7 +27,11 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY --from=themis src ./src
 RUN uv sync --locked --no-dev
 
-FROM ollama/ollama:0.12.6 AS ollama
+# The Ollama version every eval in docs/results.md ran on. Its GPU libraries (CUDA, MLX,
+# Vulkan: 4.4 GB) are dropped here, in their own stage, so they never reach the image.
+FROM ollama/ollama:0.40.21 AS ollama
+RUN rm -rf /usr/lib/ollama/cuda_* /usr/lib/ollama/mlx_* /usr/lib/ollama/vulkan \
+    /usr/lib/ollama/include
 
 # Empty by default; `--build-context snapshot=./snapshot` supplies a local corpus dump instead
 # of downloading it (for testing before a release is public).
@@ -82,7 +86,7 @@ ENV PATH="/app/.venv/bin:/usr/lib/postgresql/16/bin:$PATH" \
     FORWARDED_ALLOW_IPS=*
 
 # Database (snapshot restored and migrated) and the three small local models, baked into
-# the image with the language model above: about 4 GB, built once by the Space.
+# the image with the language model above: 4.2 GB in all, built once by the Space.
 RUN sh build-data.sh
 
 EXPOSE 7860
