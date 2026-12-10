@@ -150,7 +150,7 @@ async function* serverEvents(response) {
         if (line.startsWith("event: ")) event = line.slice(7);
         else if (line.startsWith("data: ")) data += line.slice(6);
       }
-      yield { event, data: JSON.parse(data) };
+      if (data) yield { event, data: JSON.parse(data) }; // ": keep-alive" comments carry none
     }
   }
 }
@@ -160,10 +160,7 @@ async function ask(event) {
   const question = $("question").value.trim();
   const audience = new FormData($("ask-form")).get("audience");
   store.set("themis.audience", audience);
-  $("progress").replaceChildren();
-  $("result").hidden = true;
-  $("error").hidden = true;
-  $("paragraph").hidden = true;
+  clearResult();
   $("ask-button").disabled = true;
   $("ask-button").textContent = "Working…";
   const started = performance.now();
@@ -187,7 +184,7 @@ async function ask(event) {
     for await (const { event: name, data } of serverEvents(response)) {
       if (name === "status") addStep(data);
       else if (name === "error") showError(`${data.detail} (request ${data.request_id})`);
-      else if (name === "final") showFinal(data, audience, started);
+      else if (name === "final") showFinal(data, audience, (performance.now() - started) / 1000);
     }
   } catch (err) {
     showError(`The connection failed: ${err.message}`);
@@ -198,7 +195,15 @@ async function ask(event) {
   }
 }
 
-function showFinal(final, audience, started) {
+function clearResult() {
+  $("progress").replaceChildren();
+  $("result").hidden = true;
+  $("saved-note").hidden = true;
+  $("error").hidden = true;
+  $("paragraph").hidden = true;
+}
+
+function showFinal(final, audience, seconds) {
   $("result").hidden = false;
   $("result").classList.toggle("declined", final.status === "declined");
   if (final.status === "answered") {
@@ -214,15 +219,60 @@ function showFinal(final, audience, started) {
   $("searches").open = false;
   const cited = final.checks.filter((c) => c.label !== null);
   const supported = cited.filter((c) => c.supported).length;
-  const seconds = ((performance.now() - started) / 1000).toFixed(0);
+  // The checks cover the draft: citations that failed were removed before display.
+  let citations = null;
+  if (cited.length === supported && supported > 0) citations = `${supported} citations verified`;
+  else if (cited.length > supported) {
+    citations = `${supported} of ${cited.length} draft citations verified, the rest removed`;
+  }
   const parts = [
     final.status === "answered" ? "Answered" : "Declined",
-    `${supported} of ${cited.length} citations verified`,
+    ...(citations ? [citations] : []),
     `${final.usage.model_calls} model calls`,
-    `${seconds} s`,
+    `${seconds.toFixed(0)} s`,
   ];
   if (final.reason) parts.push(final.reason);
   $("meta").textContent = parts.join(" · ");
+}
+
+// ---------- saved answers (#31) ----------
+
+// On a free CPU host a live answer takes minutes, so the page also offers answers
+// recorded through the same /ask stream (scripts/record_examples.py), shown unedited
+// and labelled as saved. Their citations open live from the database like any other.
+async function loadExamples() {
+  let saved;
+  try {
+    const response = await fetch("/static/examples.json");
+    if (!response.ok) return;
+    saved = await response.json();
+  } catch {
+    return;
+  }
+  const list = $("example-list");
+  for (const example of saved.examples) {
+    const button = el("button", example.question, "example");
+    button.type = "button";
+    button.addEventListener("click", () => showExample(example, saved));
+    const item = el("li");
+    item.append(button);
+    list.append(item);
+  }
+  $("examples").hidden = list.children.length === 0;
+}
+
+function showExample(example, saved) {
+  clearResult();
+  $("question").value = example.question;
+  const choice = document.querySelector(`input[name=audience][value="${CSS.escape(example.audience)}"]`);
+  if (choice) choice.checked = true;
+  for (const step of example.steps) addStep(step);
+  for (const item of $("progress").children) item.classList.remove("active");
+  showFinal(example.final, example.audience, example.seconds);
+  $("saved-note").textContent =
+    `Saved answer, recorded ${saved.recorded} with ${saved.model} on a laptop CPU. ` +
+    "Press Ask for a live one: it takes a few minutes here.";
+  $("saved-note").hidden = false;
 }
 
 // ---------- start ----------
@@ -241,4 +291,5 @@ document.addEventListener("DOMContentLoaded", () => {
   $("question").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("ask-form").requestSubmit();
   });
+  loadExamples();
 });

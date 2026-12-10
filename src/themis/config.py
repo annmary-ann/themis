@@ -132,6 +132,12 @@ class Settings(BaseSettings):
     api_ask_timeout_s: float = Field(
         default=300.0, gt=0, description="An answer not finished by then ends with an error."
     )
+    api_heartbeat_s: float = Field(
+        default=15.0,
+        ge=0,
+        description="While an answer step runs, /ask sends a keep-alive comment this often, "
+        "so proxies keep the connection open. 0 = never.",
+    )
     api_statement_timeout_ms: int = Field(
         default=10_000,
         ge=0,

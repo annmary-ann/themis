@@ -29,6 +29,7 @@ class Policy:
     reads_per_minute: int = 120
     max_body_bytes: int = 16_384
     ask_timeout_s: float = 300.0
+    heartbeat_s: float = 15.0  # /ask keep-alive comment while a step runs; 0 = none
 
     @property
     def open(self) -> bool:

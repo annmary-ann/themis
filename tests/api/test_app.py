@@ -66,6 +66,8 @@ def client(draft: str = GOOD_DRAFT, search: Any = None, **services: Any) -> Test
 def events(body: str) -> list[tuple[str, Any]]:
     parsed = []
     for block in body.strip().split("\n\n"):
+        if block.startswith(":"):  # a keep-alive comment
+            continue
         lines = dict(line.split(": ", 1) for line in block.splitlines())
         parsed.append((lines["event"], json.loads(lines["data"])))
     return parsed
