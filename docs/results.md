@@ -367,6 +367,25 @@ A claim passes at entailment ≥ 0.7, as in the verifier.
 - **Held-out check.** The probes were written alongside the guard, so they can't show its cost on unseen text. Against the answer set's key points (true statements written for #23, before the guard existed), 163 of 255 pass NLI against their gold paragraphs. The guard blocks 7 of those (4.3%). Some of the 7 restate a party's submission or a lower court's view, which is arguably right to block. The rest are true points lost because the best-matching sentence carries a frame.
 - **Decision:** keep xsmall. With the guard it is as safe as the larger models on these probes, at less than half the latency.
 
+### A holding stated backwards (#100)
+
+**What happened:** recording demo answers (#31), question h07 got a verified answer opening "The holding of the judgment is that to convict for poppy straw under the NDPS Act, the prosecution must prove that the plant is papaver somniferum L [S1]". [S1] is *State of Himachal Pradesh v. Nirmal Kaur*, 2022 INSC 1121, para 91, which holds the opposite: once morphine and meconic acid are found, "no further test would be necessary". This is the worst error Themis can make: a wrong statement of law with a verified citation.
+
+**Cause:** paragraph 91 is two long sentences (about 120 words), so the verifier's two-sentence window was the whole paragraph. xsmall scored the claim 0.96 entailed against it. Read one sentence at a time, xsmall gets it right: the first sentence **contradicts** the claim at 0.94, and three correct paraphrases score 0.93 to 0.98. The frame guard doesn't apply, because nothing in the paragraph is framed.
+
+**Two fixes that didn't work**, measured by replaying all 90 distinct saved drafts (eight eval runs plus the gate cases, 1,261 citation checks) with and without each change, then reading every decision that flipped:
+- **Shorter windows** (two sentences share a window only within 60 words): 101 decisions flipped and supported citations fell from 332 to 283. Many of the losses were true: the definition of civil contempt (0.81 to 0.04), "execution is not defined in any statute" (0.98 to 0.02), a near-verbatim quote (0.99 to 0.02). Support that spans two sentences was lost.
+- **xsmall rereading the passing window sentence by sentence** and failing a claim any sentence contradicts: 62 citations removed, about half of them true. xsmall's contradiction scores on single sentences are noise. It scored the h11 holding (a regulator can't revise a past period's tariff in a true-up) as contradicted at 0.97 by the very sentence that states it. No threshold separated right from wrong.
+
+**Fix:** a larger model, DeBERTa-v3-base-mnli-fever-anli (235 MB), as a second reading that can only remove. When xsmall passes a multi-sentence window, or scores it in the uncertain band, the larger model reads that window one sentence at a time. If one sentence contradicts the claim at ≥ 0.9 and no sentence supports it at ≥ 0.5, the citation fails with method `contradiction`. The rule was chosen on all 365 such windows from the 90 drafts, scored by the larger model. The candidate rule "the larger model gives the whole window < 0.2" also removed true claims ("execution means signing, sealing and delivering in English law"). The sentence rule fired only on the five backwards poppy-straw claims, one fragment and "No, an unmarried woman cannot have an abortion",; each of those is a correct removal. The attribution "The holding of the judgment is that …" is now stripped before checking, like "The court held that …".
+
+**Results:**
+- **Saved drafts:** with the second reading, 3 drafted sentences change across all 90 drafts, all removed, and all three state the h07 holding backwards ("the prosecution must prove/establish that the genus … is papaver somniferum L"). They had passed through joint support across up to 8 citations, so 17 citation decisions flip; supported citations go from 332 to 315. No other decision changed.
+- **Probes:** four h07 probes added (`kind: inverted`, 34 in all). Every false probe is removed, and 11 of 16 true probes are kept (the CI floor is 10).
+- **Gate:** the 18 saved drafts score exactly as before on every metric.
+- **Cost:** 728 s against 567 s to verify the 90 drafts (judge replies cached), about 1.8 s per answer, plus the 235 MB download.
+- **Not caught:** "unmarried women in a consensual relationship aren't covered by the rules", the High Court's view the Supreme Court reversed. The larger model doesn't contradict it sentence by sentence; that pattern is #101.
+
 ## Load test (#27)
 
 **Question:** how many people can use one Themis server at once, and where does it slow down?

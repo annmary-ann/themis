@@ -1,7 +1,7 @@
 """The citation verifier (#19): every planted fake citation is caught, real ones survive."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import pytest
 
@@ -9,7 +9,7 @@ from tests.fakes import OverlapNLI, content_words
 from themis.agent.state import Passage
 from themis.llm.base import Message, Params
 from themis.llm.fake import FakeProvider
-from themis.verify.nli import closest, units, windows
+from themis.verify.nli import Entailment, closest, units, windows
 from themis.verify.sentences import split_sentences
 from themis.verify.verifier import Verifier, is_quote, normalise_citations, unattributed
 
@@ -36,9 +36,9 @@ def strict_judge(messages: Sequence[Message], _params: Params) -> str:
     return json.dumps({"supported": share >= 0.9, "reason": f"{share:.0%} of words found"})
 
 
-def verify(draft: str, judge: FakeProvider | None = None, **thresholds: float):  # type: ignore[no-untyped-def]
+def verify(draft: str, judge: FakeProvider | None = None):  # type: ignore[no-untyped-def]
     judge = judge or FakeProvider(strict_judge)
-    return Verifier(OverlapNLI(), **thresholds).verify(draft, SOURCES, judge), judge
+    return Verifier(OverlapNLI()).verify(draft, SOURCES, judge), judge
 
 
 # Each is a fabricated or mismatched citation an LLM really produces.
@@ -368,6 +368,10 @@ def test_a_sentence_cited_as_s_with_a_paragraph_number_is_verified() -> None:
         ("It was held that bail is the rule.", "It was held that bail is the rule."),
         ("The court held that.", "The court held that."),  # nothing left to check
         ("Courts held sway.", "Courts held sway."),
+        ("The holding of the judgment is that no further test is needed.",
+         "No further test is needed."),  # #100
+        ("The finding of the trial court was that he fled.",
+         "The finding of the trial court was that he fled."),  # another court's view
     ],
 )  # fmt: skip
 def test_attributions_are_stripped_before_checking(claim: str, tested: str) -> None:
@@ -437,3 +441,84 @@ def test_a_heading_or_bare_label_is_never_kept_as_a_supported_claim(heading: str
     assert result.kept == 1
     assert [c.method for c in result.checks] == ["empty", "nli"]
     assert result.removed == []  # not an unsupported claim, just not a claim
+
+
+# ---------- second reading by a larger model (#100) ----------
+
+HOLDING = (
+    "91. In the result, we hold that once the seized poppy straw tests positive for "
+    "morphine and meconic acid, no further test is necessary. "
+    "In other words, no other test is needed to bring home the guilt of the accused."
+)
+INVERTED = "The prosecution must prove that the plant is papaver somniferum [S1]."
+
+
+class ScriptedNLI:
+    """Scores each (premise, hypothesis) pair with ``rule``; records the pairs."""
+
+    name = "test/scripted-nli"
+
+    def __init__(self, rule: Callable[[str, str], Entailment]) -> None:
+        self.rule = rule
+        self.pairs: list[tuple[str, str]] = []
+
+    def score(self, pairs: Sequence[tuple[str, str]]) -> list[Entailment]:
+        self.pairs.extend(pairs)
+        return [self.rule(p, h) for p, h in pairs]
+
+
+PASSES = ScriptedNLI(lambda _p, _h: Entailment(0.95, 0.05, 0.0))
+
+
+def _veto(first: Entailment, second: Entailment) -> ScriptedNLI:
+    return ScriptedNLI(lambda p, _h: first if p.startswith("91.") else second)
+
+
+def test_a_pass_one_sentence_contradicts_is_removed() -> None:
+    veto = _veto(Entailment(0.01, 0.02, 0.97), Entailment(0.05, 0.9, 0.05))
+
+    result = Verifier(PASSES, veto=veto).verify(INVERTED, [Passage(1, "[A]", HOLDING)],
+                                                 FakeProvider([]))  # fmt: skip
+
+    assert result.text == ""
+    assert result.checks[0].method == "contradiction"
+    assert "91. In the result" in result.checks[0].reason
+    assert len(veto.pairs) == 2  # each sentence of the window, alone
+
+
+def test_a_pass_another_sentence_supports_is_kept() -> None:
+    veto = _veto(Entailment(0.01, 0.02, 0.97), Entailment(0.8, 0.1, 0.1))
+
+    result = Verifier(PASSES, veto=veto).verify(INVERTED, [Passage(1, "[A]", HOLDING)],
+                                                 FakeProvider([]))  # fmt: skip
+
+    assert result.kept == 1
+
+
+def test_a_weak_contradiction_does_not_remove() -> None:
+    veto = _veto(Entailment(0.05, 0.1, 0.85), Entailment(0.05, 0.9, 0.05))
+
+    result = Verifier(PASSES, veto=veto).verify(INVERTED, [Passage(1, "[A]", HOLDING)],
+                                                 FakeProvider([]))  # fmt: skip
+
+    assert result.kept == 1
+
+
+def test_a_one_sentence_window_is_not_reread() -> None:
+    veto = _veto(Entailment(0.01, 0.02, 0.97), Entailment(0.01, 0.02, 0.97))
+    one = "91. No further test is necessary once morphine is found."
+
+    result = Verifier(PASSES, veto=veto).verify(INVERTED, [Passage(1, "[A]", one)],
+                                                 FakeProvider([]))  # fmt: skip
+
+    assert result.kept == 1
+    assert veto.pairs == []
+
+
+def test_a_clear_fail_is_not_reread() -> None:
+    fails = ScriptedNLI(lambda _p, _h: Entailment(0.05, 0.9, 0.05))
+    veto = _veto(Entailment(0.01, 0.02, 0.97), Entailment(0.05, 0.9, 0.05))
+
+    Verifier(fails, veto=veto).verify(INVERTED, [Passage(1, "[A]", HOLDING)], FakeProvider([]))
+
+    assert veto.pairs == []

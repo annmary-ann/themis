@@ -149,6 +149,7 @@ def run(args: argparse.Namespace) -> str:
                 "model": settings.verify_model,
                 "pass_at": settings.verify_pass_at,
                 "fail_below": settings.verify_fail_below,
+                "veto_model": settings.verify_veto_model,
             },
             "commit": git_commit(),
             "subset": f"stratified sample of {args.sample}, seed {args.seed}"
