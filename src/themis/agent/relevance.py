@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import re
 
+from themis.verify.sentences import split_sentences
+
 # Words every legal question shares, so they say nothing about the topic.
 _GENERIC = frozenset(
     re.findall(
@@ -60,3 +62,48 @@ def off_topic(question: str, kept_text: str, kept: int, removed: int) -> bool:
     if not terms:
         return False
     return len(terms & _stems(kept_text)) < min(MIN_SHARED, len(terms))
+
+
+# A sentence that only reports what someone other than the Supreme Court said: a lower
+# court's ruling or a party's argument (#101). True, but not the law the judgment lays
+# down, and the Court often reverses or rejects it in the same judgment.
+_OTHER_COURT = (
+    r"(?:high\s+court|trial\s+court|sessions\s+court|lower\s+court|courts?\s+below|"
+    r"learned\s+single\s+judge|single\s+judge|division\s+bench|tribunal|nclat|nclt|"
+    r"appellate\s+(?:court|tribunal|authority)|(?:district|state|national)\s+commission|"
+    r"magistrate|first\s+appellate\s+court)"
+)
+_PARTY = (
+    r"(?:learned\s+)?(?:senior\s+)?(?:counsel|advocate|appellants?|respondents?|"
+    r"petitioners?|prosecution|defence|complainant|accused|the\s+state)"
+)
+_REPORTED = re.compile(
+    rf"^(?:the\s+)?(?:learned\s+)?{_OTHER_COURT}\b[^.;]{{0,80}}?\b(?:held|ruled|found|"
+    r"observed|concluded|decided|dismissed|allowed|rejected|opined|noted|reasoned|"
+    r"took\s+the\s+view|was\s+of\s+the\s+view|had\s+held|had\s+ruled)\b|"
+    rf"^(?:the\s+)?{_PARTY}\b[^.;]{{0,80}}?\b(?:argued|contended|submitted|urged|pleaded|"
+    r"claimed|relied|asserted|maintained)\b",
+    re.IGNORECASE,
+)
+
+
+def reports_another_view(sentence: str) -> bool:
+    """Whether the sentence only reports a lower court's ruling or a party's argument."""
+    return bool(_REPORTED.search(_LABEL.sub("", sentence).strip()))
+
+
+_BULLET = re.compile(r"^\s*(?:[-*•]|\d{1,2}[.)])\s+")
+
+
+def only_context(kept_text: str) -> bool:
+    """True when every kept sentence reports someone else's view: the answer says
+    nothing about what the Supreme Court decided, so the agent declines (#101). In t03
+    the one sentence left was the High Court's ruling, which the Supreme Court reversed
+    in the same judgment; shown alone, it told the reader the opposite of the law."""
+    sentences = [
+        s
+        for line in kept_text.splitlines()
+        for s in split_sentences(_BULLET.sub("", line).strip())
+        if s.strip()
+    ]
+    return bool(sentences) and all(reports_another_view(s) for s in sentences)

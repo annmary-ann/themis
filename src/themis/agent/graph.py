@@ -29,7 +29,7 @@ from opentelemetry.trace import set_span_in_context
 from themis import tracing
 from themis.agent import present, prompts
 from themis.agent.anchors import label_by_anchor
-from themis.agent.relevance import off_topic
+from themis.agent.relevance import off_topic, only_context
 from themis.agent.state import (
     AgentResult,
     AgentState,
@@ -218,6 +218,8 @@ class Agent:
             return {"checks": verified.checks}
         if off_topic(state["question"], verified.text, verified.kept, len(verified.removed)):
             return {"checks": verified.checks, "off_topic": True}
+        if only_context(verified.text):
+            return {"checks": verified.checks, "context_only": True}
         text, citations, _ = _resolve_citations(verified.text, sources)
         if self.judgment_texts is not None and named_statutes(state["question"]):
             cited = sorted({c.paragraph_id for c in citations})
@@ -245,6 +247,13 @@ class Agent:
                 f"against them doesn't answer your question, so it won't answer. {_TRY}"
             )
             reason = "what the sources support doesn't answer the question"
+        elif state.get("context_only"):
+            text = (
+                "Themis found a judgment on this, but all it could check against it is "
+                "what a lower court or a party said, not what the Supreme Court decided, "
+                f"and the Court may have reversed it. So it won't answer. {_TRY}"
+            )
+            reason = "only a lower court's ruling or a party's argument was supported"
         elif statute := state.get("missing_statute"):
             text = (
                 f"Themis couldn't find a judgment on the {statute}. {_CORPUS} The "

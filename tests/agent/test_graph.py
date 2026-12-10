@@ -380,6 +380,29 @@ def test_declines_when_the_little_that_survives_does_not_answer_the_question() -
     assert any(c.supported for c in result.checks)  # one sentence was true, just beside the point
 
 
+def test_declines_when_only_a_lower_courts_ruling_survives() -> None:
+    # t03 on the Space (#101): the High Court's view, reversed in the same judgment
+    ruling = Passage(
+        7, "[X v. Principal Secretary, 2022 INSC 740, para 5]",
+        "The High Court held that an unmarried woman whose pregnancy arose out of a "
+        "consensual relationship is not covered by Rule 3B.",
+    )  # fmt: skip
+    search = FakeSearch({"arrest without warrant cognisable offence": [ruling, REASONS]})
+    draft = (
+        "No, an unmarried woman cannot have an abortion in India [S2]. "
+        "The High Court held that an unmarried woman whose pregnancy arose out of a "
+        "consensual relationship is not covered by Rule 3B [S1]."
+    )
+    themis, _ = agent(scripted(grades=[["S1", "S2"]], draft=draft), search)
+
+    result = themis.ask("Can an unmarried woman have an abortion?")
+
+    assert result.status == "declined"
+    assert "not what the Supreme Court decided" in result.text
+    assert result.reason == "only a lower court's ruling or a party's argument was supported"
+    assert any(c.supported for c in result.checks)  # the ruling was true, just not the law
+
+
 BEFORE = Passage(4, "[A v. State, 2022 INSC 1, para 19]", "Arrest is a serious matter for liberty.")
 AFTER = Passage(5, "[A v. State, 2022 INSC 1, para 22]", "Reasons must be recorded in writing.")
 
