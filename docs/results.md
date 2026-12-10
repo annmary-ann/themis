@@ -204,6 +204,18 @@ Every other answered record is unchanged: no answer that addresses its question 
 
 **Limit:** the topic-word check can't tell a relevant paraphrase that shares no words with the question from an irrelevant sentence. It only acts after heavy pruning, which is why a short on-topic survivor (c02: "the Pharmacy Council's power to regulate does not include a power to prohibit…") is kept. A live run on all 15 decline questions would add the model's own variation; the replay covers the decisions.
 
+### Answers made only of another court's view (#101)
+
+**Problem:** in the first live question on the Space image (t03, "Can an unmarried woman have an abortion?"), search found only para 5 of *X v. Principal Secretary* (2022 INSC 740), which recounts the High Court's ruling. The draft concluded "No, an unmarried woman cannot have an abortion", which is wrong, and the verifier removed it. It kept the one true sentence: "The High Court in this case ruled that … she did not fall under any sub-clauses of Rule 3B". The Supreme Court reversed that ruling in the same judgment, so shown alone it told the reader the opposite of the law. The #74 rule didn't fire, because the kept sentence shares the question's topic words.
+
+**Fix:** a sentence that only reports a lower court's ruling ("The High Court held …", "The Tribunal rejected …") or a party's argument ("Counsel for the appellant argued …", "The respondents contended …") is context, not an answer (`agent/relevance.py`). If every sentence that survives verification is context, the agent declines: "Themis found a judgment on this, but all it could check against it is what a lower court or a party said, not what the Supreme Court decided". A sentence about the Supreme Court's own view of the lower court ("The court held that the High Court erred …") isn't context. Like #74, it needs no model call.
+
+**Measured** on every distinct answered text in eight saved eval runs (62 answers): the rule declines none of them. The sentences in them that mention a High Court, a tribunal or a party all sit in answers that also state the holding, and none of them is matched as context. So no saved answer is lost. The case it catches, an answer made only of another court's view, came up in the live Space run, not in the saved evals, so it's covered by unit tests with that sentence.
+
+**Also fixed:** the progress message ("N of M citations are supported") and the page's summary counted different checks. The page also counted citations borrowed for an uncited sentence (#65). Both now count only the citations the draft made.
+
+**Limit:** sentences that open with a lead-in ("In Bank of Baroda, the High Court held …") aren't recognised, so an answer made only of those would still be shown. The rule declines only on whole-answer context; an answer that states the overturned view next to an unrelated true sentence still shows both.
+
 ### Paragraphs next to the best hits (#77): `neighbours-v1`, `neighbours-v2`
 
 **Problem:** the draft only sees what search and the grader pick, and the paragraph that settles a point is often the one just before or after a hit. In s01 the right judgment was found, but not the paragraph with the holding.

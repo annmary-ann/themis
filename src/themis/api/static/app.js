@@ -217,7 +217,9 @@ function showFinal(final, audience, seconds) {
   $("search-list").replaceChildren(...queries.map((q) => el("li", q)));
   $("searches").hidden = queries.length === 0;
   $("searches").open = false;
-  const cited = final.checks.filter((c) => c.label !== null);
+  // Citations the draft made, as in the progress message: not ones borrowed for an
+  // uncited sentence (#101).
+  const cited = final.checks.filter((c) => c.label !== null && !c.inherited);
   const supported = cited.filter((c) => c.supported).length;
   // The checks cover the draft: citations that failed were removed before display.
   let citations = null;
