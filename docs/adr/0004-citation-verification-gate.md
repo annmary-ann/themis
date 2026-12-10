@@ -84,3 +84,11 @@ Judgments state many propositions they don't hold: inside a negation ("it cannot
 
 - A "sentence" with fewer than 3 words once labels and markup are removed (`#### S1: [S1]`, a bare `[S2]`) is no claim: method `empty`, never supported. The NLI model scored such an empty hypothesis as entailed (0.98) on a real answer.
 - The verifier still only decides support. Whether what survives *answers the question* is the agent's call (`agent/relevance.py`): after the verifier removed 75% or more of a draft, the agent declines if the kept text shares fewer than 2 topic words with the question. Measured by replay in docs/results.md.
+
+## A second reading for passing windows (#100, 10 Dec 2026)
+
+xsmall passed "to convict for poppy straw, the prosecution must prove the plant is papaver somniferum L" at 0.96 against a two-sentence, 120-word paragraph holding that no such test is needed. Read alone, its first sentence contradicts the claim. Nothing in the paragraph is framed, so the frame guard can't help.
+
+**Decision.** When xsmall passes a window of two or more sentences, or scores it in the judge's band, a larger model (DeBERTa-v3-base-mnli-fever-anli, 235 MB, `THEMIS_VERIFY_VETO_MODEL`) rereads that window one sentence at a time. If one sentence contradicts the claim at ≥ 0.9 and none supports it at ≥ 0.5, the citation fails with method `contradiction`. Like the frame guard, it can only remove.
+
+**Rejected:** shorter windows, and the same rereading with xsmall. Both removed many true citations on the saved drafts: xsmall's single-sentence contradiction scores aren't reliable enough to act on. Replayed over all 90 saved drafts, the second reading changes three sentences, all of them this holding stated backwards, and nothing else. It costs about 1.8 s per answer. Details are in docs/results.md.

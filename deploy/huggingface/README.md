@@ -33,7 +33,7 @@ This Space runs the whole thing in one container on the **free CPU tier** (2 vCP
    cp <themis>/deploy/huggingface/{README.md,Dockerfile,build-data.sh,start.sh} .
    git add . && git commit -m "Themis" && git push
    ```
-3. The Space builds the image itself: it clones Themis at the tag in `THEMIS_REF` (default `v1.0.0`), restores the corpus snapshot from the GitHub release, and pulls qwen2.5:3b, about 2.5 GB of downloads for a 4.2 GB image. The build takes 15 to 20 minutes on a fast connection; then the page is at `https://<user>-<space>.hf.space`.
+3. The Space builds the image itself: it clones Themis at the tag in `THEMIS_REF` (default `v1.0.0`), restores the corpus snapshot from the GitHub release, and pulls qwen2.5:3b, about 2.7 GB of downloads for an image of roughly 4.5 GB. The build takes 15 to 20 minutes on a fast connection; then the page is at `https://<user>-<space>.hf.space`.
 
 To update, change `THEMIS_REF` in the Dockerfile and push. To try the same image locally first:
 

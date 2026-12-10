@@ -30,6 +30,10 @@ WINDOW_SENTENCES = 2
 MAX_WORDS = 120  # per sentence piece, so a window stays well inside 512 tokens
 PIECE_OVERLAP = 20
 MAX_WINDOWS = 40  # per citation: ~2 s on CPU at worst
+# Second reading (#100): one sentence of the window contradicts the claim at least this
+# much, and none supports it as much as SUPPORTED_AT.
+CONTRADICTS_AT = 0.9
+SUPPORTED_AT = 0.5
 _NUMBER_ONLY = re.compile(r"\(?\d+[.)]")
 
 
@@ -87,6 +91,33 @@ def closest(candidates: list[str], hypothesis: str, limit: int) -> list[str]:
     wanted = _words(hypothesis)
     ranked = sorted(range(len(candidates)), key=lambda i: -len(wanted & _words(candidates[i])))
     return [candidates[i] for i in sorted(ranked[:limit])]
+
+
+def contradicting_sentence(
+    model: NLIModel,
+    window: str,
+    hypothesis: str,
+    at: float = CONTRADICTS_AT,
+    supported_at: float = SUPPORTED_AT,
+) -> tuple[str, Entailment] | None:
+    """A sentence of a multi-sentence window that, read alone, contradicts the hypothesis,
+    when no sentence of it, read alone, supports the hypothesis.
+
+    Two long sentences read together can lead the small model to entail the opposite of
+    what they hold: "the prosecution must prove the plant is papaver somniferum" scored
+    0.96 against a paragraph holding that no such test is needed (#100). Reading every
+    window a sentence at a time lost support that spans two sentences, and the small
+    model's contradiction scores on single sentences are noise (0.97 against the very
+    sentence that states a claim). So a larger model rereads only the window that
+    passed, sentence by sentence, and can only take the pass away."""
+    parts = units(window)
+    if len(parts) < 2:
+        return None
+    scores = model.score([(part, hypothesis) for part in parts])
+    worst = max(range(len(parts)), key=lambda i: scores[i].contradiction)
+    if scores[worst].contradiction < at or max(s.entailment for s in scores) >= supported_at:
+        return None
+    return parts[worst], scores[worst]
 
 
 def best_entailment(

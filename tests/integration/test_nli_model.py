@@ -30,6 +30,13 @@ def nli() -> OnnxNLI:
     return OnnxNLI("Xenova/nli-deberta-v3-xsmall", cache)
 
 
+@pytest.fixture(scope="module")
+def verifier(nli: OnnxNLI) -> Verifier:
+    """The verifier as shipped: the small model, and the larger one rereading passes (#100)."""
+    cache = Path(os.environ.get("THEMIS_DATA_DIR", "data")) / "models"
+    return Verifier(nli, veto=OnnxNLI("Xenova/DeBERTa-v3-base-mnli-fever-anli", cache))
+
+
 def test_a_paraphrase_is_entailed(nli: OnnxNLI) -> None:
     score = best_entailment(nli, ARREST, "The police can arrest someone without a warrant.")
 
@@ -54,14 +61,14 @@ def test_support_deep_in_a_long_paragraph_is_found(nli: OnnxNLI) -> None:
     assert score.entailment >= 0.7
 
 
-def test_the_verifier_keeps_the_real_citation_and_drops_the_fake(nli: OnnxNLI) -> None:
+def test_the_verifier_keeps_the_real_citation_and_drops_the_fake(verifier: Verifier) -> None:
     source = Passage(1, "[A v. State, 2022 INSC 1, para 20]", ARREST)
     draft = (
         "The police can arrest someone without a warrant [S1]. "
         "The court awarded the appellant ten lakh rupees in compensation [S1]."
     )
 
-    result = Verifier(nli).verify(draft, [source], FakeProvider([]))
+    result = verifier.verify(draft, [source], FakeProvider([]))
 
     assert result.text == "The police can arrest someone without a warrant [S1]."
 
@@ -112,7 +119,7 @@ def test_reversed_or_invented_claims_are_still_rejected(nli: OnnxNLI, unsupporte
     assert best_entailment(nli, LONG, unsupported).entailment < 0.7
 
 
-def test_an_attributed_claim_is_checked_without_its_attribution(nli: OnnxNLI) -> None:
+def test_an_attributed_claim_is_checked_without_its_attribution(verifier: Verifier) -> None:
     source = Passage(1, "[A v. B, 2022 INSC 1, para 17]", LONG)
     draft = (
         "The court held that prolonged incarceration of an undertrial without a trial in sight "
@@ -120,13 +127,13 @@ def test_an_attributed_claim_is_checked_without_its_attribution(nli: OnnxNLI) ->
         "clarified that the gravity of the charge alone justifies indefinite detention [S1]."
     )
 
-    result = Verifier(nli).verify(draft, [source], FakeProvider([]))
+    result = verifier.verify(draft, [source], FakeProvider([]))
 
     assert result.text.startswith("The court held that prolonged incarceration")
     assert "gravity of the charge alone justifies" not in result.text  # reversed: still out
 
 
-def test_no_false_probe_claim_survives_the_verifier(nli: OnnxNLI) -> None:
+def test_no_false_probe_claim_survives_the_verifier(verifier: Verifier) -> None:
     """The #68 probe set through the real verifier: every false claim is removed."""
     import json
 
@@ -137,7 +144,7 @@ def test_no_false_probe_claim_survives_the_verifier(nli: OnnxNLI) -> None:
         if probe["supported"]:
             continue
         source = Passage(1, "[A v. B, 2022 INSC 1, para 1]", probe["premise"])
-        result = Verifier(nli).verify(probe["claim"].rstrip(".") + " [S1].", [source], judge)
+        result = verifier.verify(probe["claim"].rstrip(".") + " [S1].", [source], judge)
         if result.text:
             kept.append(probe["id"])
 
@@ -149,7 +156,7 @@ def test_no_false_probe_claim_survives_the_verifier(nli: OnnxNLI) -> None:
 TRUE_CLAIMS_KEPT_FLOOR = 10
 
 
-def test_true_probe_claims_kept_stay_above_the_floor(nli: OnnxNLI) -> None:
+def test_true_probe_claims_kept_stay_above_the_floor(verifier: Verifier) -> None:
     import json
 
     judge = FakeProvider(lambda _m, _p: json.dumps({"supported": False, "reason": "no"}))
@@ -159,8 +166,36 @@ def test_true_probe_claims_kept_stay_above_the_floor(nli: OnnxNLI) -> None:
         if not probe["supported"]:
             continue
         source = Passage(1, "[A v. B, 2022 INSC 1, para 1]", probe["premise"])
-        result = Verifier(nli).verify(probe["claim"].rstrip(".") + " [S1].", [source], judge)
+        result = verifier.verify(probe["claim"].rstrip(".") + " [S1].", [source], judge)
         kept += bool(result.text)
     print(f"true probe claims kept: {kept}")
 
     assert kept >= TRUE_CLAIMS_KEPT_FLOOR
+
+
+def _probe_premise(probe_id: str) -> str:
+    import json
+
+    for line in Path("evals/nli/probes.jsonl").read_text(encoding="utf-8").splitlines():
+        probe = json.loads(line)
+        if probe["id"] == probe_id:
+            return str(probe["premise"])
+    raise KeyError(probe_id)
+
+
+def test_a_holding_stated_backwards_is_removed(verifier: Verifier) -> None:
+    """The small model passes the first sentence (0.80); the second reading removes it (#100)."""
+    # State of Himachal Pradesh v. Nirmal Kaur, 2022 INSC 1121, para 91, as in the corpus
+    source = Passage(1, "[Nirmal Kaur, 2022 INSC 1121, para 91]", _probe_premise("n11a"))
+    draft = (
+        "The holding of the judgment is that to convict for poppy straw under the NDPS Act, "
+        "the prosecution must prove that the plant is papaver somniferum L [S1]. "
+        "A positive test for morphine and meconic acid is enough to bring the poppy straw "
+        "within the Act [S1]."
+    )
+
+    result = verifier.verify(draft, [source], FakeProvider([]))
+    decisions = [(c.method, c.supported, c.entailment, c.reason) for c in result.checks]
+
+    assert result.text.startswith("A positive test for morphine"), decisions
+    assert [c.method for c in result.checks] == ["contradiction", "nli"], decisions

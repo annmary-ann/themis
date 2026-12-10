@@ -11,8 +11,21 @@ from typing import Literal
 # nli: decided by the NLI score; frame: NLI passed, but the source states it only as
 # denied, argued, rejected or reversed (#68); joint: supported only by its sources together;
 # judge: the NLI score was uncertain and the LLM judge decided; empty: no claim to check
-# (a heading or a bare label), removed without being scored (#74).
-Method = Literal["existence", "uncited", "case", "quote", "nli", "frame", "joint", "judge", "empty"]
+# (a heading or a bare label), removed without being scored (#74); contradiction: NLI
+# passed, but a larger model reading the window sentence by sentence finds one that
+# contradicts the claim and none that supports it (#100).
+Method = Literal[
+    "existence",
+    "uncited",
+    "case",
+    "quote",
+    "nli",
+    "frame",
+    "contradiction",
+    "joint",
+    "judge",
+    "empty",
+]
 
 
 @dataclass(frozen=True, slots=True)

@@ -173,6 +173,12 @@ class Settings(BaseSettings):
         description="Entailment below this: unsupported, without asking the judge. Scores "
         "in between go to the LLM judge.",
     )
+    verify_veto_model: str = Field(
+        default="Xenova/DeBERTa-v3-base-mnli-fever-anli",
+        description="Larger NLI model that rereads a passing multi-sentence window one "
+        "sentence at a time and can only remove a citation: a sentence that contradicts "
+        "the claim, with none supporting it (#100). Empty: no second reading.",
+    )
 
     # ---------- language model (ADR-0003, #17) ----------
     llm_provider: Literal["local", "hosted", "fake"] = Field(

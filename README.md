@@ -72,7 +72,7 @@ flowchart LR
 1. **Corpus.** Judgments come from the public [Indian Supreme Court Judgments](https://registry.opendata.aws/indian-supreme-court-judgments/) dataset on AWS Open Data. An offline pipeline extracts their text, splits it into the judgments' own numbered paragraphs (handling quoted paragraphs, separate opinions and OCR damage), extracts statute and case references, and embeds paragraphs with a local model. Everything lives in Postgres with pgvector.
 2. **Search.** Full-text and vector search run side by side, are merged by reciprocal rank fusion, and a local cross-encoder rereads the top 20 within a 1.5 s budget.
 3. **Agent.** A LangGraph pipeline classifies the question, writes search queries, grades what comes back (retrying once with new queries), and drafts an answer in the chosen audience's style. The sources are labelled S1, S2, …, and the model may cite only those.
-4. **Citation verifier.** Every sentence is checked against the paragraphs it cites: citations to sources the model wasn't given are dropped; a local NLI model scores entailment; a frame guard catches claims the paragraph mentions only to reject; exact quotes, case names and statute names are checked; the language model judges only the uncertain middle. Unsupported sentences are removed whole. This step is the same for every audience and every model.
+4. **Citation verifier.** Every sentence is checked against the paragraphs it cites: citations to sources the model wasn't given are dropped; a local NLI model scores entailment; a frame guard catches claims the paragraph mentions only to reject; a larger NLI model rereads passing passages sentence by sentence and removes claims one of them contradicts; exact quotes, case names and statute names are checked; the language model judges only the uncertain middle. Unsupported sentences are removed whole. This step is the same for every audience and every model.
 5. **API and page.** FastAPI streams each step's progress, then the verified answer. The draft itself is never streamed, so nothing unchecked reaches the reader. A small plain-HTML page with a strict Content-Security-Policy is served by the API.
 6. **Observability.** OpenTelemetry traces every request, agent step, search, model call, citation check and SQL statement, exported to Jaeger. Here is one real question, answered by qwen2.5:3b on a laptop:
 
@@ -101,7 +101,7 @@ All numbers are measured on a laptop CPU and reproducible with one command each;
 | Citations to sources the model wasn't given | 81 (all removed) | 0 |
 | Latency median | 283 s | 215 s |
 
-**The verifier**, on 30 hand-written probes and every saved draft: all 7 kinds of planted fake citation are caught, and the NLI model plus frame guard passes 0 of 16 wrong-but-plausible claims. A CI job replays saved drafts through the current verifier and fails the build if quality drops.
+**The verifier**, on 34 hand-written probes and every saved draft: all 7 kinds of planted fake citation are caught, and the NLI model with its frame guard and second reading passes 0 of 18 wrong-but-plausible claims, including a holding stated backwards that the small model alone passed at 0.96. A CI job replays saved drafts through the current verifier and fails the build if quality drops.
 
 **Load** (one laptop): search serves about 3.9 requests/s at p95 2.5 s with 8 users (hybrid-rerank) or ~30 requests/s (vector). Without the model, an answer costs about a second; with the local 3B model, the model's minutes per answer dominate.
 

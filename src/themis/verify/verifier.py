@@ -37,7 +37,7 @@ from themis.llm.base import LLMProvider, Message, structured
 from themis.verify.cases import case_problem
 from themis.verify.checks import Check
 from themis.verify.frames import framed_problem
-from themis.verify.nli import NLIModel, best_window
+from themis.verify.nli import NLIModel, best_window, contradicting_sentence
 from themis.verify.sentences import normalise, split_sentences
 
 CITE = re.compile(r"\[S(\d+)\]")
@@ -95,23 +95,34 @@ def _keep_only(sentence: str, supported: set[str]) -> str:
 
 
 def build_verifier(settings: Settings) -> Verifier:
-    """The verifier with the local NLI model (downloaded on first use, ~90 MB)."""
+    """The verifier with the local NLI models (downloaded on first use, ~90 MB and, for
+    the second reading, ~235 MB)."""
     from themis.verify.nli import OnnxNLI
 
+    models = settings.data_dir / "models"
+    veto = settings.verify_veto_model
     return Verifier(
-        OnnxNLI(settings.verify_model, settings.data_dir / "models"),
+        OnnxNLI(settings.verify_model, models),
         pass_at=settings.verify_pass_at,
         fail_below=settings.verify_fail_below,
+        veto=OnnxNLI(veto, models) if veto else None,
     )
 
 
 class Verifier:
-    def __init__(self, nli: NLIModel, pass_at: float = 0.7, fail_below: float = 0.2) -> None:
+    def __init__(
+        self,
+        nli: NLIModel,
+        pass_at: float = 0.7,
+        fail_below: float = 0.2,
+        veto: NLIModel | None = None,
+    ) -> None:
         if not 0 <= fail_below <= pass_at <= 1:
             raise ValueError("need 0 <= fail_below <= pass_at <= 1")
         self.nli = nli
         self.pass_at = pass_at
         self.fail_below = fail_below
+        self.veto = veto  # rereads passing windows sentence by sentence (#100)
 
     def verify(self, draft: str, sources: Sequence[Passage], judge: LLMProvider) -> Verified:
         """Check every sentence of ``draft`` against the ``sources`` it was written from.
@@ -255,6 +266,15 @@ class Verifier:
         score = entailment.entailment
         if score >= self.pass_at and (problem := framed_problem(tested, window)):
             return Check(claim, label, paragraph_id, "frame", False, score, problem)  # #68
+        if (
+            self.veto is not None
+            and score >= self.fail_below
+            and (found := contradicting_sentence(self.veto, window, tested))
+        ):  # #100: the window passed, but one of its sentences, read alone, says the opposite
+            sentence, against = found
+            reason = (f"read alone, the paragraph's sentence '{sentence[:120]}' contradicts it "
+                      f"({against.contradiction:.2f})")  # fmt: skip
+            return Check(claim, label, paragraph_id, "contradiction", False, score, reason)
         pass_at = max(self.pass_at, STRICT_PASS_AT) if strict else self.pass_at
         if strict or score >= pass_at or score < self.fail_below:
             return Check(claim, label, paragraph_id, "nli", score >= pass_at, score)
@@ -352,7 +372,10 @@ _ATTRIBUTION = re.compile(
     r"(?:(?:also|further|has|had|then|rightly|categorically|specifically)\s+)*"
     r"(?:held|observed|noted|emphasi[sz]ed|clarified|stated|found|ruled|said|explained|"
     r"reiterated|concluded|opined|pointed\s+out|made\s+(?:it\s+)?clear|recognised|"
-    r"recognized|declared|laid\s+down)\s+(?:that\s+)?",
+    r"recognized|declared|laid\s+down)\s+(?:that\s+)?|"
+    # "The holding of the judgment is that ..." (#100)
+    r"^(?:the\s+)?(?:holding|ratio|finding|conclusion)\s+(?:of|in)\s+(?:the|this)\s+"
+    r"(?:judgment|court|case|decision)\s+(?:is|was)\s+that\s+",
     re.IGNORECASE,
 )
 
