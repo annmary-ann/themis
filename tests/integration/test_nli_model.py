@@ -173,23 +173,20 @@ def test_true_probe_claims_kept_stay_above_the_floor(verifier: Verifier) -> None
     assert kept >= TRUE_CLAIMS_KEPT_FLOOR
 
 
-# State of Himachal Pradesh v. Nirmal Kaur, 2022 INSC 1121, para 91 (#100)
-POPPY = (
-    "91. In the result, we hold that, once a Chemical Examiner establishes that the "
-    "seized 'poppy straw' indicates a positive test for the contents of 'morphine' and "
-    "'meconic acid', it is sufficient to establish that it is covered by sub- clause (a) "
-    "of Clause (xvii) of Section 2 of the 1985 Act and no further test would be necessary"
-    " for establishing that the seized material is a part of 'papaver somniferum L'. In "
-    "other words, once it is established that the seized 'poppy straw' tests positive for"
-    " the contents of 'morphine' and 'meconic acid', no other test would be necessary for"
-    " bringing home the guilt of the accused under the provisions of Section 15 of the "
-    "1985 Act."
-)
+def _probe_premise(probe_id: str) -> str:
+    import json
+
+    for line in Path("evals/nli/probes.jsonl").read_text(encoding="utf-8").splitlines():
+        probe = json.loads(line)
+        if probe["id"] == probe_id:
+            return str(probe["premise"])
+    raise KeyError(probe_id)
 
 
 def test_a_holding_stated_backwards_is_removed(verifier: Verifier) -> None:
-    """The small model entails this at 0.96; the second reading removes it (#100)."""
-    source = Passage(1, "[Nirmal Kaur, 2022 INSC 1121, para 91]", POPPY)
+    """The small model passes the first sentence (0.80); the second reading removes it (#100)."""
+    # State of Himachal Pradesh v. Nirmal Kaur, 2022 INSC 1121, para 91, as in the corpus
+    source = Passage(1, "[Nirmal Kaur, 2022 INSC 1121, para 91]", _probe_premise("n11a"))
     draft = (
         "The holding of the judgment is that to convict for poppy straw under the NDPS Act, "
         "the prosecution must prove that the plant is papaver somniferum L [S1]. "
@@ -198,6 +195,7 @@ def test_a_holding_stated_backwards_is_removed(verifier: Verifier) -> None:
     )
 
     result = verifier.verify(draft, [source], FakeProvider([]))
+    decisions = [(c.method, c.supported, c.entailment, c.reason) for c in result.checks]
 
-    assert result.text.startswith("A positive test for morphine")
-    assert [c.method for c in result.checks] == ["contradiction", "nli"]
+    assert result.text.startswith("A positive test for morphine"), decisions
+    assert [c.method for c in result.checks] == ["contradiction", "nli"], decisions
