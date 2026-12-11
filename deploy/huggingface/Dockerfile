@@ -85,8 +85,8 @@ ENV PATH="/app/.venv/bin:/usr/lib/postgresql/16/bin:$PATH" \
     THEMIS_API_READS_PER_MINUTE=60 \
     FORWARDED_ALLOW_IPS=*
 
-# Database (snapshot restored and migrated) and the three small local models, baked into
-# the image with the language model above: 4.2 GB in all, built once by the Space.
+# Database (snapshot restored and migrated) and the four small local models, baked into
+# the image with the language model above: 4.4 GB in all, built once by the Space.
 RUN sh build-data.sh
 
 EXPOSE 7860
