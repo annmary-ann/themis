@@ -522,3 +522,16 @@ def test_questions_naming_no_statute_never_look_up_judgments() -> None:
 
     assert result.status == "answered"
     assert judgments.calls == []
+
+
+def test_a_question_naming_another_countrys_law_is_declined_without_a_model_call() -> None:
+    search = FakeSearch({})
+    themis, recorder = agent(scripted(), search)
+
+    result = themis.ask("What is the punishment for shoplifting in California?")
+
+    assert result.status == "declined"
+    assert result.text.startswith('This is about another country\'s law ("in California").')
+    assert "in California" in result.reason
+    assert search.calls == []
+    assert recorder.calls == []  # not even the classifier (#99)
