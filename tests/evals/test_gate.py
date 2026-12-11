@@ -89,3 +89,7 @@ def test_the_committed_cases_are_scorable() -> None:
         assert case["id"] in ids
         assert case["draft"]
         assert all({"label", "key", "anchor", "text"} <= set(g) for g in case["given"])
+
+
+def test_a_surviving_reporter_citation_no_source_gives_always_fails() -> None:
+    assert gate.failures({**BASELINE, "final_unbacked": 1}, BASELINE)

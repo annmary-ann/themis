@@ -5,7 +5,7 @@ import pytest
 from tests.fakes import OverlapNLI
 from themis.agent.state import Passage
 from themis.llm.fake import FakeProvider
-from themis.verify.cases import case_problem, named_cases
+from themis.verify.cases import case_problem, citation_problem, named_cases
 from themis.verify.verifier import Verifier
 
 # Karan Singh v. State of U.P., 2022 INSC 253, para 32, as printed (note "Hamunant").
@@ -124,3 +124,98 @@ def test_the_sentence_from_the_real_run_is_caught() -> None:
     )
 
     assert case_problem(claim, [KARAN_SINGH]) is not None
+
+
+# #98: the paragraph from t10 (recite-v2), which gives its cases' AIR citations.
+RES_JUDICATA = Passage(
+    3,
+    "[SATHYANATH & ANR. v. SAROJAMANI, 2022 INSC 529, para 28]",
+    "28. b) In Mohanlal Goenka v. Benoy Kishna Mukherjee (AIR 1953 SC 65), the second round "
+    "of litigation was in respect of the same property. c) In State of West Bengal v. Hemant "
+    "Kumar Bhattacharjee (AIR 1966 SC 1061), the issue related to the Special Court. See also "
+    "(1992) 1 SCC 474 and [1967] 2 S.C.R. 762.",
+)
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "In Mohanlal Goenka v. Benoy Kishna Mukherjee (AIR 1953 SC 65), an erroneous decision "
+        "operates as res judicata.",
+        "Sathyanath v. Sarojamani, 2022 INSC 529, applied res judicata to writ proceedings.",
+        "The court relied on Paniben v. State of Gujarat, (1992) 1 SCC 474.",
+        "The court relied on Paniben v. State of Gujarat, 1992 SCC 474.",  # no volume
+        "The court relied on Paniben v. State of Gujarat, (1992) 1 SCC (Cri) 474.",
+        "Golak Nath v. State of Punjab (1967) 2 SCR 762 introduced prospective overruling.",
+        "An erroneous decision on a question of law operates as res judicata.",  # none written
+    ],
+)
+def test_a_citation_the_paragraph_or_its_title_gives_passes(claim: str) -> None:
+    assert citation_problem(claim, [RES_JUDICATA]) is None
+
+
+@pytest.mark.parametrize(
+    ("claim", "shown"),
+    [
+        # the issue's sentence: Munnu Raja is a 1975 decision, not 1992 SCC 474's
+        ("The court referred to [Munnu Raja & Anr. v. State of M.P., 1976 SCC 474].",
+         "1976 SCC 474"),
+        # baseline-v1 c03: the paragraph gives AIR 1967 SC 1643, the draft wrote SCC
+        ("Golak Nath & Ors. v. State of Punjab & Anr., (1967) 1 SCC 1643.", "(1967) 1 SCC 1643"),
+        ("In Mohanlal Goenka (AIR 1953 SC 66), the court held so.", "AIR 1953 SC 66"),
+        ("Sathyanath v. Sarojamani, 2022 INSC 530, applied it.", "2022 INSC 530"),
+    ],
+)  # fmt: skip
+def test_a_citation_the_paragraph_doesnt_give_fails(claim: str, shown: str) -> None:
+    problem = citation_problem(claim, [RES_JUDICATA])
+
+    assert problem is not None
+    assert shown in problem
+
+
+def test_a_citation_given_by_another_paragraph_fails_against_this_one() -> None:
+    # recite-v2 t10: the citation is right, but it's in [S1] and the sentence cites [S2]
+    other = Passage(4, "[SATHYANATH & ANR. v. SAROJAMANI, 2022 INSC 529, para 30]", "30. No.")
+    claim = "In Mohanlal Goenka v. Benoy Kishna Mukherjee (AIR 1953 SC 65), it was held so."
+
+    assert citation_problem(claim, [other]) is not None
+    assert citation_problem(claim, [other, RES_JUDICATA]) is None  # cited together
+
+
+def test_the_verifier_removes_a_sentence_with_a_wrong_citation_before_nli() -> None:
+    nli = OverlapNLI()
+    draft = (
+        "In Mohanlal Goenka v. Benoy Kishna Mukherjee (AIR 1953 SC 99), the second round of "
+        "litigation was in respect of the same property [S1]. In Mohanlal Goenka v. Benoy "
+        "Kishna Mukherjee (AIR 1953 SC 65), the second round of litigation was in respect of "
+        "the same property [S1]."
+    )
+
+    result = Verifier(nli).verify(draft, [RES_JUDICATA], FakeProvider([]))
+
+    assert "SC 99" not in result.text
+    assert "AIR 1953 SC 65" in result.text
+    assert result.checks[0].method == "case"
+    assert "AIR 1953 SC 99" in result.checks[0].reason
+
+
+def test_the_sentence_from_the_issue_is_caught() -> None:
+    # the demo answer in #98: the paragraph names both cases but gives their reports only
+    # as footnote numbers, so "1992 SCC 474" is the model's own
+    paragraph = Passage(
+        7,
+        "[A v. B, 2022 INSC 1, para 14]",
+        "14. In Paniben (Smt.) v. State of Gujarat16, on examining the entire conspectus of the "
+        "law on the principles governing dying declaration, this Court had concluded thus : "
+        "(i) There is neither rule of law nor of prudence that dying declaration cannot be "
+        "acted upon without corroboration. (Munnu Raja v. State of M.P.17 )",
+    )
+    claim = (
+        "The court referred to the decisions in [Munnu Raja & Anr. v. State of M.P., 1992 SCC "
+        "474] and [Paniben v. State of Gujarat, 1992 SCC 474]."
+    )
+
+    assert citation_problem(claim, [paragraph]) == (
+        "writes a citation the cited paragraph doesn't give (1992 SCC 474)"
+    )
+    assert case_problem("The court referred to Munnu Raja v. State of M.P.", [paragraph]) is None

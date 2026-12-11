@@ -1,6 +1,7 @@
 {
   "answer_rate": 0.6875,
   "fabricated": 0,
+  "final_unbacked": 0,
   "final_precision": 0.4848484848484848,
   "final_judgment_precision": 0.8636363636363636,
   "final_key_points": 0.20833333333333331,

@@ -35,6 +35,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from themis.evals.answers import Question
+from themis.verify.cases import reports
 from themis.verify.nli import NLIModel, best_entailment
 
 KEY_POINT_AT = 0.5  # entailment at or above which a key point counts as covered
@@ -148,7 +149,15 @@ def score(question: Question, record: Record, nli: NLIModel) -> dict[str, Any]:
         for name, value in _citation_metrics(cited, gold).items():
             row[f"{stage}_{name}"] = value
         row[f"{stage}_key_points"] = coverage(nli, text, question.key_points)
+        row[f"{stage}_unbacked"] = unbacked_citations(text, record.given)
     return row
+
+
+def unbacked_citations(text: str, given: Sequence[dict[str, Any]]) -> int:
+    """Reporter citations ("(1992) 1 SCC 474", "2022 INSC 105") the text writes out that
+    none of the paragraphs the draft was given contains, title included (#98)."""
+    known = reports("\n".join(f"{g.get('anchor', '')}\n{g.get('text', '')}" for g in given))
+    return sum(1 for key in reports(text) if key not in known)
 
 
 # ---------- aggregation ----------
@@ -195,6 +204,8 @@ def summarize(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "cost_usd": _mean(r["cost_usd"] for r in rows),
         "sentences_removed": _mean(r.get("sentences_removed") for r in answerable),
         "fabricated": sum(r.get("fabricated") or 0 for r in answerable),
+        "draft_unbacked": sum(r.get("draft_unbacked") or 0 for r in answerable),
+        "final_unbacked": sum(r.get("final_unbacked") or 0 for r in answerable),
         "recited": sum(1 for r in rows if r.get("recited")),
     }
     # Answer metrics over every answerable question (a wrong decline scores 0 on the final
@@ -258,6 +269,8 @@ def report(
         f"| Citation recall vs gold | {pct(s['draft_recall'])} | {pct(s['final_recall'])} |",
         f"| Gold judgments cited | {pct(s['draft_judgment_recall'])} "
         f"| {pct(s['final_judgment_recall'])} |",
+        f"| Reporter citations written out that no source gives | {s['draft_unbacked']} "
+        f"| {s['final_unbacked']} |",
         "",
         "| Grounding and cost | |",
         "|---|---|",

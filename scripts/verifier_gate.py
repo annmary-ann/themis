@@ -56,7 +56,8 @@ def run(record: bool, update_baseline: bool) -> int:
     print("| Metric | Baseline | Now |\n|---|---|---|")
     for name, then in baseline.items():
         now = current.get(name)
-        show = (lambda v: "-" if v is None else f"{v:.1%}") if name != "fabricated" else str
+        counts = ("fabricated", "final_unbacked")
+        show = str if name in counts else (lambda v: "-" if v is None else f"{v:.1%}")
         print(f"| {name} | {show(then)} | {show(now)} |")
     sys.stdout.flush()
     problems = gate.failures(current, baseline)

@@ -263,6 +263,25 @@ Four phrases in the replayed answers still look like holes ("a degree or diploma
 
 **Limit:** the place lists are fixed: about 40 countries and regions, and the 50 US states. A question about a place not on them ("in Ontario") still goes to the classifier, as before.
 
+### Reporter citations the model writes out (#98)
+
+**Problem:** recording the demo examples, the verified answer to the dying-declaration question kept "… referred to the decisions in [Munnu Raja & Anr. v. State of M.P., 1992 SCC 474] and [Paniben v. State of Gujarat, 1992 SCC 474] …". Two cases can't share one report, and Munnu Raja is a 1975 decision. The cited paragraph names both cases, so the case-name check (#67) passed them, but it gives their reports only as footnote numbers ("Paniben (Smt.) v. State of Gujarat16"). The model wrote "1992 SCC 474" itself. The NLI model reads a citation as part of a name and never checks its year or page, so a wrong one reached the reader looking verified.
+
+**Fix:** before NLI, every reporter citation a sentence writes out ("(2014) 3 SCC 273", "1992 SCC 474", "AIR 1953 SC 65", "[1967] 2 SCR 762", "2022 INSC 105", SCC OnLine, SCALE, Cri LJ) must appear in the cited paragraph or in its judgment's title, which carries the judgment's own neutral citation. Citations are read with the extractor that already links references (`references/extract.py`), plus "1992 SCC 474" (an SCC report without its volume), which judgments don't write but models do. Two citations match on report series, year and page; the volume and the SCC sub-series ("(Cri)") don't have to agree. A citation the paragraph doesn't give fails the check like a case the paragraph doesn't name (method `case`, reason "writes a citation the cited paragraph doesn't give (…)"), and the sentence goes unless another of its citations supports it. A citation that is right but sits in a different paragraph from the one the sentence cites also fails; cited together, they pass.
+
+**Measured** on the saved drafts (every eval run with its paragraphs saved, plus the gate cases): 84 distinct drafted sentences write out a reporter citation. Most are the cited judgment's own neutral citation, copied from its title. Counted against every paragraph each draft was given:
+
+| | Reporter citations |
+|---|---|
+| In drafts, given by no paragraph the draft saw | 6, all in c03 and c02: "(1967) 1 SCC 1643" and "1967 SCC 1643" for Golak Nath, which the paragraph gives as AIR 1967 SC 1643 (baseline-v1, recite-v2, sections-v1); "2022 SCC 96" for 2022 SCC OnLine SC 96 (baseline-v1, recite-v2); "2015 SCC Online Jammu 100" (recite-v2 c02) |
+| In final answers before this change, given by no paragraph | 0 |
+
+So in the saved runs, the sentences with a wrong citation were already removed by the other checks, and the demo answer is the only one known to have reached a reader. That draft wasn't saved; its sentence and the real paragraph are a unit test. One right citation is now rejected because it sits in the wrong paragraph: recite-v2 t10 writes "Mohanlal Goenka v. Benoy Kishna Mukherjee (AIR 1953 SC 65)" against [S2], but only [S1] gives it.
+
+**Eval and gate:** the answer eval now reports "Reporter citations written out that no source gives" for the draft and the final answer. Like a fabricated label, any such citation in a final answer fails the gate. On the 18 gate drafts nothing moves: answer rate 68.8%, precision 48.5%, judgment precision 86.4%, key points 20.8%, groundedness 32.3%, and 0 such citations in final answers.
+
+**Not covered:** a citation written without its reporter ("Munnu Raja (1975)") or with a reporter the extractor doesn't know ("1975 Cri LJ" is known; "(1975) 4 SCC (Jour) 1" isn't) isn't checked. Case names keep the #67 check: they must appear in the paragraph or title, fuzzily matched.
+
 ### Paragraphs next to the best hits (#77): `neighbours-v1`, `neighbours-v2`
 
 **Problem:** the draft only sees what search and the grader pick, and the paragraph that settles a point is often the one just before or after a hit. In s01 the right judgment was found, but not the paragraph with the holding.
