@@ -26,6 +26,7 @@ from collections.abc import Sequence
 from difflib import SequenceMatcher
 
 from themis.agent.state import Passage
+from themis.references.extract import extract_citations
 from themis.verify.sentences import split_sentences
 
 _NAME = r"[A-Z][\w.'&-]*"
@@ -108,8 +109,48 @@ def _mentions(text_words: Sequence[str], case: set[str]) -> bool:
     return all(any(_similar(w, t) for t in text_words) for w in case)
 
 
+# "1992 SCC 474": the year and page of an SCC report without its volume. Judgments never
+# write it like this, so the reference extractor doesn't look for it, but models do (#98).
+_BARE_SCC = re.compile(
+    r"(?<![(\[\d])\b(?P<year>(?:19|20)\d\d)\s+SCC\s+(?P<page>\d{1,4})\b(?!\s*\()"
+)
+
+
+def reports(text: str) -> dict[tuple[str, str, str], str]:
+    """Every reporter citation in ``text``, as written, by (report series, year, page).
+    The volume and the SCC sub-series are left out: a sentence that writes
+    "(1992) SCC 474" for the paragraph's "(1992) 1 SCC 474" gives the same report."""
+    found = {}
+    for ref in extract_citations(text):
+        series = "SCC" if ref.reporter.startswith("SCC (") else ref.reporter
+        numbers = re.findall(r"\d+", ref.citation)
+        found[series, numbers[0], numbers[-1]] = ref.surface
+    for match in _BARE_SCC.finditer(text):
+        found["SCC", match["year"], match["page"]] = match[0]
+    return found
+
+
+def citation_problem(claim: str, passages: Sequence[Passage]) -> str | None:
+    """Why a reporter citation the claim writes out isn't backed by ``passages`` (#98).
+
+    The NLI model reads "Munnu Raja v. State of M.P., 1992 SCC 474" as a name; it never
+    checks the year and page. Every citation the claim writes must appear in the cited
+    paragraph or in its judgment's title, which carries the judgment's own neutral
+    citation. A wrong one is a fabricated citation the reader can't tell from a real one.
+    """
+    written = reports(claim)
+    if not written:
+        return None
+    known = reports("\n".join(f"{p.anchor}\n{p.text}" for p in passages))
+    if missing := [surface for key, surface in written.items() if key not in known]:
+        return f"writes a citation the cited paragraph doesn't give ({missing[0].strip()})"
+    return None
+
+
 def case_problem(claim: str, passages: Sequence[Passage]) -> str | None:
     """Why the claim's case attribution isn't supported by ``passages``, or None."""
+    if problem := citation_problem(claim, passages):
+        return problem
     cases = named_cases(claim)
     if not cases:
         return None

@@ -83,6 +83,7 @@ def replay(case: dict[str, Any], verifier: Verifier, judge: LLMProvider) -> answ
         cited=sorted(keys[n] for n in kept if n in keys),
         draft_cited=sorted(keys[n] for n in drafted if n in keys),
         sources=[g["key"] for g in given],
+        given=given,
         citations_checked=len(cited),
         citations_supported=sum(1 for c in cited if c.supported),
         # citations to sources the draft was never given that survived verification
@@ -102,7 +103,7 @@ def write_cases(cases: Iterable[dict[str, Any]], path: Path = CASES) -> None:
 
 
 def summary(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    keep = ("answer_rate", "fabricated", *(limit.metric for limit in LIMITS))
+    keep = ("answer_rate", "fabricated", "final_unbacked", *(limit.metric for limit in LIMITS))
     full = answer_eval.summarize(rows)
     return {name: full[name] for name in dict.fromkeys(keep)}
 
@@ -117,6 +118,9 @@ def failures(current: dict[str, Any], baseline: dict[str, Any]) -> list[str]:
     problems = []
     if current.get("fabricated"):
         problems.append(f"{current['fabricated']} citation(s) to sources never given survived")
+    if current.get("final_unbacked"):
+        problems.append(f"{current['final_unbacked']} reporter citation(s) no source gives "
+                        "survived")  # fmt: skip
     for limit in LIMITS:
         now, then = current.get(limit.metric), baseline.get(limit.metric)
         if now is None or then is None:

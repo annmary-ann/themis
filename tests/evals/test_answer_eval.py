@@ -6,7 +6,15 @@ import pytest
 
 from tests.fakes import OverlapNLI
 from themis.evals import answers
-from themis.evals.answer_eval import Record, choose, coverage, report, score, summarize
+from themis.evals.answer_eval import (
+    Record,
+    choose,
+    coverage,
+    report,
+    score,
+    summarize,
+    unbacked_citations,
+)
 from themis.evals.answers import Gold, Question
 
 GOLD_A = Gold(source_path="j1", ordinal=4, label="4", content_sha="a" * 12, citation="X")
@@ -142,3 +150,18 @@ def test_samples_are_stratified_by_type_and_reproducible() -> None:
 @pytest.mark.parametrize("sample", [0, 200])
 def test_no_sample_or_a_large_one_means_every_question(sample: int) -> None:
     assert len(choose(answers.load(), sample, seed=1)) == 100
+
+
+def test_reporter_citations_no_given_paragraph_contains_are_counted() -> None:
+    given = [
+        {"anchor": "[SATHYANATH v. SAROJAMANI, 2022 INSC 529, para 28]",
+         "text": "In Mohanlal Goenka (AIR 1953 SC 65), it was held so."},
+        {"anchor": "[A v. B, para 2]", "text": ""},
+    ]  # fmt: skip
+    text = (
+        "Sathyanath (2022 INSC 529) followed Mohanlal Goenka (AIR 1953 SC 65) [S1]. "
+        "Paniben v. State of Gujarat, 1992 SCC 474, and Golak Nath, (1967) 1 SCC 1643 [S2]."
+    )
+
+    assert unbacked_citations(text, given) == 2
+    assert unbacked_citations("No citation written out [S1].", given) == 0
