@@ -183,6 +183,11 @@ def test_thresholds_must_be_ordered() -> None:
         ),
         ("Bail follows. [S1] [S2]", ["Bail follows. [S1] [S2]"]),
         ("Arrest is limited. [S1]. Bail follows.", ["Arrest is limited. [S1].", "Bail follows."]),
+        # #97: labels that are the next sentence's subject stay with it
+        (
+            "Execution is signing. [S3] and [S4] further clarify it. [S5] reiterates it.",
+            ["Execution is signing.", "[S3] and [S4] further clarify it.", "[S5] reiterates it."],
+        ),
     ],
 )  # fmt: skip
 def test_sentences_dont_break_at_legal_abbreviations(text: str, expected: list[str] | None) -> None:
@@ -522,3 +527,79 @@ def test_a_clear_fail_is_not_reread() -> None:
     Verifier(fails, veto=veto).verify(INVERTED, [Passage(1, "[A]", HOLDING)], FakeProvider([]))
 
     assert veto.pairs == []
+
+
+# #97: a removed citation that was a word of its sentence. Only ARREST supports anything.
+ONLY_ARREST = ScriptedNLI(
+    lambda p, _h: Entailment(0.95, 0.05, 0.0) if "arrest without" in p else Entailment(0, 1, 0)
+)
+
+
+def _only_arrest(draft: str):  # type: ignore[no-untyped-def]
+    return Verifier(ONLY_ARREST).verify(draft, SOURCES, FakeProvider([]))
+
+
+@pytest.mark.parametrize(
+    ("draft", "shown"),
+    [
+        # the case seen on the demo: "The Court in and [S2] have referred to ..."
+        ("The Court in [S2] and [S1] have referred to arrest without warrant.",
+         "The Court in [S1] have referred to arrest without warrant."),
+        ("Arrest without warrant was upheld in [S2], [S1] and [S3].",
+         "Arrest without warrant was upheld in [S1]."),
+        ("Arrest without warrant was upheld in [S1], [S2], [S1] or [S3].",
+         "Arrest without warrant was upheld in [S1]."),
+        ("Arrest without warrant was upheld [S1] [S2].",
+         "Arrest without warrant was upheld [S1]."),
+    ],
+)  # fmt: skip
+def test_a_citation_removed_from_a_list_leaves_a_readable_list(draft: str, shown: str) -> None:
+    result = _only_arrest(draft)
+
+    assert result.text == shown
+
+
+def test_only_the_connective_of_a_list_is_rewritten() -> None:
+    sources = [ARREST, REASONS, Passage(3, "[C]", "Police may arrest without warrant again.")]
+
+    result = Verifier(ONLY_ARREST).verify(
+        "Arrest without warrant was upheld in [S1], [S2] and [S3].", sources, FakeProvider([])
+    )
+
+    assert result.text == "Arrest without warrant was upheld in [S1] and [S3]."
+
+
+@pytest.mark.parametrize(
+    "draft",
+    [
+        "In [S2], the court allowed arrest without warrant [S1].",
+        "Arrest without warrant was allowed (see [S2]) [S1].",
+        "[S2] holds that police may arrest without warrant [S1].",
+        "Joginder Kumar and [S2] allow arrest without warrant [S1].",
+    ],
+)
+def test_a_sentence_whose_removed_citation_was_a_word_of_it_is_removed_whole(draft: str) -> None:
+    result = _only_arrest(draft)
+
+    assert result.text == ""
+    assert result.empty
+    fragment = next(c for c in result.checks if c.label == "S1")
+    assert fragment.method == "fragment"
+    assert not fragment.supported
+    assert "hole" in fragment.reason
+
+
+def test_a_citation_printed_after_the_claim_still_goes_without_a_trace() -> None:
+    result = _only_arrest("Police may arrest without warrant [S2] once reasons exist [S1].")
+
+    assert result.text == "Police may arrest without warrant once reasons exist [S1]."
+
+
+def test_a_citation_removed_before_a_case_name_leaves_the_name_in_place() -> None:
+    # recite-v2 t10: "In [S5] SATHYANATH & ANR. v. SAROJAMANI (...), the court reiterated"
+    named = Passage(1, "[A]", "In Joginder Kumar v. State police may arrest without warrant.")
+    draft = "In [S2] Joginder Kumar v. State, arrest without warrant is allowed [S1]."
+
+    result = Verifier(ONLY_ARREST).verify(draft, [named, REASONS], FakeProvider([]))
+
+    assert result.text == "In Joginder Kumar v. State, arrest without warrant is allowed [S1]."

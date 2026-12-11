@@ -13,7 +13,9 @@ from typing import Literal
 # judge: the NLI score was uncertain and the LLM judge decided; empty: no claim to check
 # (a heading or a bare label), removed without being scored (#74); contradiction: NLI
 # passed, but a larger model reading the window sentence by sentence finds one that
-# contradicts the claim and none that supports it (#100).
+# contradicts the claim and none that supports it (#100); fragment: supported, but another
+# citation it was removed for was a word of the sentence ("The Court in [S1] and ..."), so
+# the sentence is removed whole rather than left with a hole (#97).
 Method = Literal[
     "existence",
     "uncited",
@@ -22,6 +24,7 @@ Method = Literal[
     "nli",
     "frame",
     "contradiction",
+    "fragment",
     "joint",
     "judge",
     "empty",

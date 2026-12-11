@@ -216,6 +216,36 @@ Every other answered record is unchanged: no answer that addresses its question 
 
 **Limit:** sentences that open with a lead-in ("In Bank of Baroda, the High Court held …") aren't recognised, so an answer made only of those would still be shown. The rule declines only on whole-answer context; an answer that states the overturned view next to an unrelated true sentence still shows both.
 
+### Holes left where a citation was removed (#97)
+
+**Problem:** recording the demo examples, the verified answer to "Is a dying declaration enough to convict without other evidence?" opened with "The Court in and [S2] have referred to the decisions in …". The draft said "The Court in [S1] and [S2] …". The verifier removed [S1] as unsupported and kept the sentence, so the reader got a hole where the citation had been. The saved eval runs have the same thing: "The sources [S1] and provide …", "in cases such as [S1] and is that …", "The court in distinguished [S4] …", and sentences opening with "and further clarify …" or "and [S8] held …".
+
+**Two causes:**
+1. **Pruning.** Removing a citation is harmless when it's printed after the claim ("… warrant [S1]."). It isn't when the citation is a word of the sentence: the object of "in", "such as" or "see", or one item in a list joined by "and".
+2. **Sentence splitting.** A citation that opens a sentence was always moved to the end of the sentence before, so "… thereto. [S3] and [S4] further clarify …" became "… thereto. [S3]" plus "and [S4] further clarify …". That was right for a citation placed after the full stop. It was wrong when the citation is the next sentence's subject.
+
+**Fix:**
+- The splitter leaves an opening citation where it is when a lower-case word follows it ("[S5] reiterates …").
+- The pruner treats citations listed together as one unit. If some survive, only the connective is rewritten ("in [S1] and [S2]" becomes "in [S2]"; "[S1], [S2] and [S3]" becomes "[S1] and [S3]").
+- If none survive and the citation was a word of the sentence (after "in", "of", "see", "such as", "and" and similar, or opening the sentence), and what follows isn't a name, the sentence is removed whole. The check is recorded as `fragment`, so the trace shows why a supported sentence went. A citation right before a case name ("In [S5] Sathyanath v. Sarojamani, …") can still go without a trace, because the name stays as the object. The claim's own words are never changed.
+
+**Measured** on the 90 distinct saved drafts (eight eval runs plus the gate cases), against `main` with the same NLI models and cached judge replies. 67 drafts have no citation in such a position, so their answers can't change. Of the other 23, 7 answers changed:
+
+| | Answers |
+|---|---|
+| Hole repaired by rewriting the list or keeping the subject with its sentence | 4 (baseline-v1 s05; qwen2.5:3b s05, two holes; qwen2.5:3b t24; sections-v1 k24, also a gate case) |
+| Sentence removed whole because it was unreadable ("The court in distinguished [S4], …") | 1 (sections-v1 t10, also a gate case) |
+| Duplicate labels or a space before ")" tidied, same text | 2 (qwen2.5:3b h07, sections-v2 k24) |
+| Answers lost or declined | 0 (declined 3 before and after) |
+
+A first version also removed "In SATHYANATH & ANR. v. SAROJAMANI (…), the court reiterated …" (recite-v2 t10), a sentence that reads fine once the label is gone. That is why a name after the citation now counts. After that fix, no readable sentence is removed in the replay.
+
+Four phrases in the replayed answers still look like holes ("a degree or diploma in and practicing pharmacy …"). All four are in the model's draft word for word, so the verifier didn't make them.
+
+**Gate (#25):** on the 18 gate drafts, precision against gold rises from 47.0% to 48.5%, and judgment precision from 83.3% to 86.4%. Key points fall from 22.9% to 20.8% and groundedness from 33.0% to 32.3%. Both moves come from t10: the removed sentence carried a key point, but as shown it was "The court in distinguished, where the appellant contended …", which a reader can't use. The baseline was re-recorded.
+
+**Not covered:** the dying-declaration draft from the demo recording wasn't saved, so it isn't a gate case; its exact form is a unit test. A citation used as a verb's object ("the court followed [S1].") isn't recognised as a word of the sentence, so removing it would still leave "the court followed."; it looks the same as a citation printed after a claim.
+
 ### Paragraphs next to the best hits (#77): `neighbours-v1`, `neighbours-v2`
 
 **Problem:** the draft only sees what search and the grader pick, and the paragraph that settles a point is often the one just before or after a hit. In s01 the right judgment was found, but not the paragraph with the holding.

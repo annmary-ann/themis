@@ -15,7 +15,8 @@ For every sentence of a draft and every source it cites:
    checked together, with the same thresholds and judge.
 4. **Pruning.** Unsupported citations are removed from their sentence. A sentence left
    with no supporting citation is removed whole, never rewritten, so verification
-   can't add unchecked words.
+   can't add unchecked words. So is one whose removed citation was a word of it ("The
+   Court in [S1] held ..."), which would otherwise be left with a hole (#97).
 
 A sentence with no citation at all is a claim nobody can check, and is removed too,
 unless it only says what the sources don't settle (the draft prompt asks for that).
@@ -87,11 +88,49 @@ def _claim(sentence: str) -> str:
     return _tidy(CITE.sub("", sentence))
 
 
-def _keep_only(sentence: str, supported: set[str]) -> str:
-    def marker(match: re.Match[str]) -> str:
-        return match.group(0) if f"S{match.group(1)}" in supported else ""
+# Citations listed together: "[S1] [S2]", "[S1], [S2] and [S3]", "[S1] or [S2]".
+_GROUP = re.compile(r"\[S\d+\](?:(?:\s*,\s*|\s+)(?:(?:and|or|&)\s+)?\[S\d+\])*")
+_JOINED_BY = re.compile(r"\s(and|or|&)\s")
+# Words that make the citation after them part of the sentence: "the Court in [S1]",
+# "such as [S1]", "(see [S1])", "Hanumant and [S2] held".
+_GOVERNS = re.compile(
+    r"(?i)\b(?:in|of|by|from|see|as|under|per|following|with|to|at|on|cf|and|or|both|"
+    r"between)\W*$"
+)
 
-    return _tidy(CITE.sub(marker, sentence))
+
+def _keep_only(sentence: str, supported: set[str]) -> str | None:
+    """The sentence with its unsupported citations removed, or None when one of them was
+    a word of the sentence (#97).
+
+    A citation printed after a claim ("... warrant [S1].") can go without a trace. One
+    the sentence's grammar needs can't: removing [S1] from "The Court in [S1] and [S2]
+    have referred to ..." left "The Court in and [S2] ...". In a list, only the
+    connective is rewritten ("in [S2]"); a citation that is the whole object or subject
+    ("In [S1], ...", "[S5] reiterates ...") makes the sentence unreadable without it,
+    so it is removed whole, as an unsupported sentence is. The claim is never reworded."""
+    broken = False
+
+    def group(match: re.Match[str]) -> str:
+        nonlocal broken
+        listed = match.group(0)
+        labels = list(dict.fromkeys(f"S{n}" for n in CITE.findall(listed)))
+        kept = [f"[{label}]" for label in labels if label in supported]
+        if len(kept) == len(labels):
+            return listed
+        if kept:
+            joined = _JOINED_BY.search(listed)
+            if not joined or len(kept) == 1:
+                return " ".join(kept) if not joined else kept[0]
+            return f"{', '.join(kept[:-1])} {joined.group(1)} {kept[-1]}"
+        before, after = sentence[: match.start()], sentence[match.end() :].lstrip()
+        # "In [S5] Sathyanath v. Sarojamani, ..." still reads after removal: a name follows
+        if (_GOVERNS.search(before) or not before.strip()) and not after[:1].isupper():
+            broken = True
+        return ""
+
+    shown = _tidy(_GROUP.sub(group, sentence))
+    return None if broken else shown
 
 
 def build_verifier(settings: Settings) -> Verifier:
@@ -213,15 +252,29 @@ class Verifier:
                 replace(c, inherited=True, reason=f"{c.reason}; {note}" if c.reason else note)
                 for c in decided
             ]
+            # show the reader the citation the sentence was checked against
+            shown = _with_citations(claim, [label for label in labels if label in supported])
+        elif supported and (kept := _keep_only(sentence, supported)) is not None:
+            shown = kept
+        else:
+            shown = ""
+            if supported:  # supported, but unreadable without a removed citation (#97)
+                note = "removing an unsupported citation would leave a hole in the sentence"
+                decided = [
+                    replace(c, method="fragment", supported=False,
+                            reason=f"{c.method}: {c.reason}; {note}" if c.reason
+                            else f"{c.method}: {note}")
+                    if c.supported else c
+                    for c in decided
+                ]  # fmt: skip
+                supported = set()
         out.checks.extend(decided)
 
         if not supported:
             out.removed.append(claim)
             return ""
         out.kept += 1
-        if inherited:  # show the reader the citation the sentence was checked against
-            return _with_citations(claim, [label for label in labels if label in supported])
-        return _keep_only(sentence, supported)
+        return shown
 
     def _support(
         self,

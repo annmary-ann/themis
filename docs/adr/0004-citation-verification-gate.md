@@ -13,7 +13,7 @@ Every drafted answer passes through a **separate verification step** before anyt
 
 1. **Existence check (deterministic).** Each cited paragraph ID must be among the paragraphs retrieved for this request. Anything else is removed, including real paragraphs that weren't retrieved, because the draft can't have read them.
 2. **Support check.** For each sentence and the paragraph it cites, a local natural-language-inference (NLI) model scores whether the paragraph entails the sentence. Clear passes and clear failures are decided by the NLI score; only the uncertain band in between goes to the LLM judge (ADR-0003).
-3. **Pruning.** Unsupported sentences are removed, not rewritten, so verification can't introduce new unchecked claims.
+3. **Pruning.** Unsupported sentences are removed, not rewritten, so verification can't introduce new unchecked claims. A sentence whose removed citation was a word of it ("The Court in [S1] held …") is removed whole too, rather than left with a hole; in a list, only the connective is rewritten (#97).
 4. **Declining.** If no supported sentence remains, Themis declines and says what it searched and what it found. This is a designed outcome with its own response type, not an error.
 
 The verifier is not configurable per request. No audience, flag or provider can switch it off (see ADR-0005).
