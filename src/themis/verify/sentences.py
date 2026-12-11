@@ -23,7 +23,9 @@ _SPLIT = re.compile(
 # Citations that open a piece belong to the sentence before ("... warrant. [S1] Bail
 # ..."), but only when a space or the end follows them: in "[S1]'s conditions ..." the
 # label is part of the sentence, and moving it left the fragment "'s conditions" (#81).
-_LEADING_CITES = re.compile(r"^((?:\[S\d+\]\s*)*\[S\d+\][.,;:]?)(?:\s+(.*))?$", re.DOTALL)
+# Nor when a lower-case word follows: in "[S3] and [S4] further clarify ..." or "[S5]
+# reiterates ..." the labels are the sentence's subject (#97).
+_LEADING_CITES = re.compile(r"^((?:\[S\d+\]\s*)*\[S\d+\][.,;:]?)(?:\s+(?![a-z])(.*))?$", re.DOTALL)
 
 
 def split_sentences(text: str) -> list[str]:

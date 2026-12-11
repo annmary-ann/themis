@@ -1,8 +1,8 @@
 {
   "answer_rate": 0.6875,
   "fabricated": 0,
-  "final_precision": 0.4696969696969697,
-  "final_judgment_precision": 0.8333333333333333,
-  "final_key_points": 0.22916666666666666,
-  "groundedness": 0.330117501546073
+  "final_precision": 0.4848484848484848,
+  "final_judgment_precision": 0.8636363636363636,
+  "final_key_points": 0.20833333333333331,
+  "groundedness": 0.3229746444032158
 }
