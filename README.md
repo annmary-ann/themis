@@ -147,5 +147,5 @@ Setup, the local stack, building the corpus from scratch, the CLI, the API, eval
 
 - **Code:** [Apache-2.0](LICENSE).
 - **Data:** the Indian Supreme Court Judgments dataset by Dattam Labs on AWS Open Data, under CC-BY-4.0 ([DATA_LICENSE.md](DATA_LICENSE.md)).
-- **Models:** all open-weight and run locally: [qwen2.5:3b](https://ollama.com/library/qwen2.5) via Ollama, [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) for embeddings, [ms-marco-MiniLM-L-6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2) for reranking, [nli-deberta-v3-xsmall](https://huggingface.co/cross-encoder/nli-deberta-v3-xsmall) for citation checks.
+- **Models:** all open-weight and run locally: [qwen2.5:3b](https://ollama.com/library/qwen2.5) via Ollama, [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) for embeddings, [ms-marco-MiniLM-L-6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2) for reranking, [nli-deberta-v3-xsmall](https://huggingface.co/cross-encoder/nli-deberta-v3-xsmall) for citation checks and [DeBERTa-v3-base-mnli-fever-anli](https://huggingface.co/MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli) for the second reading.
 - **History:** Themis is a ground-up rebuild of a 2024 two-person prototype. This version, its pipeline, verifier and evaluation, was written from scratch in 2026.

@@ -1,6 +1,6 @@
 [project]
 name = "themis"
-version = "0.1.0"
+version = "1.0.0"
 description = "A legal research agent over Indian Supreme Court judgments that never fabricates a citation."
 readme = "README.md"
 license = "Apache-2.0"
