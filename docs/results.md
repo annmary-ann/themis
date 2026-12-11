@@ -246,6 +246,23 @@ Four phrases in the replayed answers still look like holes ("a degree or diploma
 
 **Not covered:** the dying-declaration draft from the demo recording wasn't saved, so it isn't a gate case; its exact form is a unit test. A citation used as a verb's object ("the court followed [S1].") isn't recognised as a word of the sentence, so removing it would still leave "the court followed."; it looks the same as a citation printed after a claim.
 
+### Questions about another country's law (#99)
+
+**Problem:** recording the demo examples, "What is the punishment for shoplifting in California?" was classed as Indian law. It was searched, drafted, and declined 184 s later with "Themis found judgments on this, but couldn't check any sentence of its answer against them". Declining was right, but the wait and the reason were both wrong: the judgments it had found weren't about the question. The classifier is told to choose Indian law when unsure (#65), because a wrong "out of scope" loses an answer, and that stays.
+
+**Fix:**
+- **A check before the classifier** (`agent/jurisdiction.py`) needs no model call. It fires when the question puts the law in a named foreign place ("in California", "under UK law", "the US Supreme Court", "English law", "the California Penal Code") and names nothing Indian (India, IPC, CrPC, an Indian state or city, rupees, NRI, …). The agent then declines at once: "This is about another country's law ("in California")".
+- **Left to the classifier:** a foreign place mentioned any other way, because Indian judgments discuss foreign law all the time. That covers borrowing ("borrowed from Germany"), comparison ("Does Indian law follow the US rule …"), and something that happened abroad ("a divorce obtained in the US", "a marriage registered in Nepal"), where whether India recognises it is Indian law. "US", "UK", "UAE" and "EU" only count in capitals, so "arrest us" doesn't fire.
+- **The "couldn't check" decline** no longer claims the judgments were about the question: "Themis couldn't check any sentence of its answer against the judgments it found … The judgments may not be about this question at all."
+
+**Measured:**
+- **No question lost:** run over every question in the project's sets (100 answer-eval questions, 50 retrieval questions and 50 latency queries, some shared between sets), the check fires on exactly two, o01 ("… in the United Kingdom") and o05 ("the US Supreme Court …"). Both are out-of-scope questions about another country.
+- **How often the classifier misses:** qwen2.5:3b (temperature 0, local Ollama) was given 8 foreign-law questions 5 times each, plus the California question 10 more times. It chose Indian law once in 50 tries, for California. That's rare, but each miss costs minutes and ends in a misleading answer. With the check, these questions never reach the model, which also saves the classifier call (3 to 14 s on the laptop).
+
+**The answer set isn't changed.** The issue suggested adding the California question to it. Doing that would change the stratified sample with seed 24 that every run above was drawn from: o05, u02 and u08 would be replaced by o02, u01 and u04. The documented runs would then no longer reproduce. The question is a unit test instead, through the whole agent.
+
+**Limit:** the place lists are fixed: about 40 countries and regions, and the 50 US states. A question about a place not on them ("in Ontario") still goes to the classifier, as before.
+
 ### Paragraphs next to the best hits (#77): `neighbours-v1`, `neighbours-v2`
 
 **Problem:** the draft only sees what search and the grader pick, and the paragraph that settles a point is often the one just before or after a hit. In s01 the right judgment was found, but not the paragraph with the holding.

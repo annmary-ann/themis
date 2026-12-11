@@ -70,5 +70,6 @@ class AgentState(TypedDict, total=False):
     checks: list[Check]  # set by verify; kept on the result whether it answers or declines
     off_topic: bool  # verify found the kept text doesn't answer the question (#74)
     context_only: bool  # all that was kept reports a lower court's or a party's view (#101)
+    foreign: str  # words naming another country's law, found before classifying (#99)
     missing_statute: str  # the Act the question names that no cited judgment mentions (#79)
     result: AgentResult

@@ -29,6 +29,7 @@ from opentelemetry.trace import set_span_in_context
 from themis import tracing
 from themis.agent import present, prompts
 from themis.agent.anchors import label_by_anchor
+from themis.agent.jurisdiction import foreign_jurisdiction
 from themis.agent.relevance import off_topic, only_context
 from themis.agent.state import (
     AgentResult,
@@ -89,6 +90,10 @@ class Agent:
     # ---------- nodes ----------
 
     def classify(self, state: AgentState) -> AgentState:
+        if named := foreign_jurisdiction(state["question"]):  # #99: no model call needed
+            reason = f"asks about another country's law ('{named}')"
+            return {"in_scope": False, "scope_reason": reason, "foreign": named,
+                    "attempt": 0, "tried": []}  # fmt: skip
         reply, _ = structured(
             self.llm.for_purpose("classify"), prompts.classify(state["question"]),
             prompts.Classification,
@@ -235,7 +240,10 @@ class Agent:
 
     def decline(self, state: AgentState) -> AgentState:
         tried = state.get("tried", [])
-        if not state.get("in_scope", True):
+        if state.get("foreign"):
+            text = f'This is about another country\'s law ("{state["foreign"]}"). {prompts.SCOPE}'
+            reason = state.get("scope_reason", "")
+        elif not state.get("in_scope", True):
             text = f"This is outside what Themis can answer. {prompts.SCOPE}"
             reason = state.get("scope_reason", "")
         # One plain sentence first; the searches it tried go in result.queries, which the
@@ -262,9 +270,9 @@ class Agent:
             reason = f"no cited judgment mentions the {statute}"
         elif "draft" in state:
             text = (
-                "Themis found judgments on this, but couldn't check any sentence of its "
-                "answer against them, so it won't answer rather than risk a wrong "
-                f"citation. {_TRY}"
+                "Themis couldn't check any sentence of its answer against the judgments "
+                "it found, so it won't answer rather than risk a wrong citation. The "
+                f"judgments may not be about this question at all. {_TRY}"
             )
             reason = "no sentence of the draft was supported by its cited paragraphs"
         else:
