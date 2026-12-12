@@ -11,6 +11,8 @@ Ask a legal question in plain words. Themis searches ten years of Supreme Court 
 
 It runs entirely on your own laptop, with a free local model, and costs nothing to use.
 
+**Write-up:** [Themis: a legal research agent that won't fabricate citations](https://annmaryvinod.vercel.app/blog/themis-legal-research-agent-that-wont-fabricate-citations): how the verifier works, what broke along the way, and how it's measured.
+
 ![Themis answering an advocate's question about electricity tariffs: the steps appear, the verified answer cites paragraph 55 of BSES Rajdhani v. DERC, and the cited paragraph opens beside it](docs/img/demo.gif)
 
 *A real run with the local 3B model, recorded by a script ([how](docs/development.md#recording-the-demo-gif)). The 2 min 12 s wait for the answer is sped up; nothing else is edited.*
