@@ -19,7 +19,7 @@ services:
       POSTGRES_PASSWORD: themis
       POSTGRES_DB: themis
     ports:
-      - "${THEMIS_DB_PORT:-5433}:5432"
+      - "127.0.0.1:${THEMIS_DB_PORT:-5433}:5432" # this machine only: the password is the default
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -33,9 +33,9 @@ services:
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
     ports:
-      - "16686:16686" # UI
-      - "4317:4317"   # OTLP gRPC
-      - "4318:4318"   # OTLP HTTP
+      - "127.0.0.1:16686:16686" # UI
+      - "127.0.0.1:4317:4317"   # OTLP gRPC
+      - "127.0.0.1:4318:4318"   # OTLP HTTP
 
   snapshot-fetch:
     image: curlimages/curl:8.11.1
@@ -91,7 +91,7 @@ services:
       THEMIS_LLM_TIMEOUT_S: ${THEMIS_LLM_TIMEOUT_S:-300} # small models on a laptop CPU are slow
       THEMIS_API_ASK_TIMEOUT_S: ${THEMIS_API_ASK_TIMEOUT_S:-900} # a whole answer: several model calls
     ports:
-      - "8000:8000" # the API (#20): `poe api`, then http://localhost:8000/docs
+      - "127.0.0.1:8000:8000" # the API (#20): `poe api`, then http://localhost:8000/docs
     extra_hosts:
       - "host.docker.internal:host-gateway" # Docker Desktop has it; Linux needs this
     volumes:

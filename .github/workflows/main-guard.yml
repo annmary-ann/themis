@@ -1,0 +1,46 @@
+name: Main guard
+
+# The repo is private on the free plan, where GitHub can't protect a branch. This can't
+# block a push, but it fails loudly (and GitHub emails the owner) when a commit lands on
+# main without a merged pull request. Every change to main is meant to be a squash-merged PR.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  merged-pr:
+    name: Came from a merged PR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every pushed commit belongs to a merged PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMITS: ${{ toJSON(github.event.commits.*.id) }}
+          FORCED: ${{ github.event.forced }}
+        run: |
+          if [ "$FORCED" = "true" ]; then
+            echo "::error::main was force-pushed. Its history was rewritten."
+            exit 1
+          fi
+          bad=0
+          for sha in $(echo "$COMMITS" | jq -r '.[]'); do
+            pr=""
+            for _ in 1 2 3; do  # the commit-to-PR link can lag a merge by seconds
+              pr=$(gh api "repos/$REPO/commits/$sha/pulls" \
+                --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$sha\")][0].number")
+              if [ -n "$pr" ] && [ "$pr" != "null" ]; then break; fi
+              sleep 15
+            done
+            if [ -n "$pr" ] && [ "$pr" != "null" ]; then
+              echo "$sha: merged from #$pr"
+            else
+              echo "::error::$sha reached main without a merged pull request."
+              bad=1
+            fi
+          done
+          exit $bad
