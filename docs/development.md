@@ -130,11 +130,16 @@ Attach it to a new release (`gh release create snapshot-v2 snapshot/... --prerel
 
 ## Recording the demo GIF
 
-1. `docker compose --profile demo up`, with Ollama running and `qwen2.5:3b` pulled. Ask one question first, so the models are loaded.
-2. Open http://localhost:8000 in a browser window about 1200 x 800, zoom 110%.
-3. Record the window with a free screen recorder ([ScreenToGif](https://www.screentogif.com) on Windows, [Kap](https://getkap.co) on macOS, [Peek](https://github.com/phw/peek) on Linux).
-4. Choose "Practitioner", ask *To convict for poppy straw under the NDPS Act, must the prosecution prove the plant was papaver somniferum L?*, let the steps appear, then click one citation to open its paragraph.
-5. Cut the waiting in the middle (or speed it up and say so in a caption), keep it under about 5 MB, and save it as `docs/img/demo.gif`. Replace the `DEMO GIF` comment at the top of the README with `![Themis answering a question, with a citation opened](docs/img/demo.gif)`.
+`docs/img/demo.gif` is a real run, recorded by a script so it can be redone after any change to the page (#22). A headless Chrome types the question, asks, waits for the verified answer, scrolls to it and opens the first citation, taking a screenshot every 150 ms (every 2 s while it waits). The GIF keeps every frame except the wait, which is cut to a few frames and labelled with its real length.
+
+```bash
+docker compose --profile demo up                 # with Ollama running and qwen2.5:3b pulled
+cd scripts/demo-gif && npm i playwright@1         # drives the installed Chrome; nothing else is downloaded
+node record.js "Can an electricity regulator revise a tariff it already fixed for a past period during a truing-up exercise?" practitioner
+uv run --with pillow python build_gif.py ../../docs/img/demo.gif
+```
+
+Answers vary from run to run. Ask one question first so the models are loaded, check the answer `record.js` prints, and record again if it's a poor example. The current GIF is 1.1 MB at 960 px wide.
 
 ## Trace picture
 
