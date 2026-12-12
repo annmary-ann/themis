@@ -18,7 +18,7 @@ cp .env.example .env    # optional: local settings
 
 ## Local stack
 
-Requires Docker. Postgres (with pgvector) listens on host port **5433**, so it can run beside another Postgres on 5432. Jaeger's UI is at http://localhost:16686.
+Requires Docker. Postgres (with pgvector) listens on host port **5433**, so it can run beside another Postgres on 5432. Jaeger's UI is at http://localhost:16686. Every port is published on 127.0.0.1 only, so nothing on your network can reach the database (its password is the default `themis`), the traces or the API.
 
 ```bash
 uv run poe up                 # start Postgres + Jaeger, then apply migrations
